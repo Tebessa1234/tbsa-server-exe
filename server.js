@@ -3,7 +3,7 @@
 'use strict';
 const os = require('os'), crypto = require('crypto'), http = require('http'), https = require('https'), fs = require('fs'), path = require('path'), zlib = require('zlib');
 const { spawn, spawnSync, execFile } = require('child_process');
-const FORCED_PORT = !!process.env.PORT; let PORT = +process.env.PORT || 8585; const VERSION = '3.24.1', STARTED = Date.now();
+const FORCED_PORT = !!process.env.PORT; let PORT = +process.env.PORT || 8585; const VERSION = '3.27.2', STARTED = Date.now();
 const BASE = process.pkg ? path.dirname(process.execPath) : __dirname;
 function writable(d) { try { fs.mkdirSync(d, { recursive: true }); const t = path.join(d, '.w' + process.pid); fs.writeFileSync(t, '1'); fs.unlinkSync(t); return true; } catch { return false; } }
 function copyDir(a, b) { fs.mkdirSync(b, { recursive: true }); for (const e of fs.readdirSync(a, { withFileTypes: true })) { const x = path.join(a, e.name), y = path.join(b, e.name); if (e.isDirectory()) copyDir(x, y); else fs.copyFileSync(x, y); } }
@@ -66,7 +66,7 @@ process.on('exit', flush);
 ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK'].forEach(sg => { try { process.on(sg, () => { flush(); process.exit(0); }); } catch {} });
 
 /* ---------- Configuration ---------- */
-let cfg = Object.assign({ serverName: 'TBSA-Serveur', libraries: [], xtream: null, m3u: '', tmdb: '', scanMinutes: 10, sagaMin: 2 }, load('config.json', {}));
+let cfg = Object.assign({ serverName: 'TBSA-Serveur', libraries: [], xtream: null, m3u: '', tmdb: '', scanMinutes: 10, sagaMin: 2, audioLang: 'fr' }, load('config.json', {}));
 cfg.transcoder = Object.assign({ hw: 'none', preset: 'veryfast', maxSessions: 3 }, cfg.transcoder || {});
 const TMDB_DEFAULT = 'eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiI2N2MzN2NlNWZlN2NlMTVhMDlmMzA0ODkyN2M0NzZiOCIsIm5iZiI6MTc0NzE1NDY5MC44MDQsInN1YiI6IjY4MjM3NzAyNzFlMzAyM2ZmMWExNmEwNiIsInNjb3BlcyI6WyJhcGlfcmVhZCJdLCJ2ZXJzaW9uIjoxfQ.tkVGYPRUoMNP2Z6gBeJ4MoDJNnuzjJDdI7TMxBrxZ40';   // clé TMDB intégrée (lecture seule) : utilisée tant qu'aucune autre n'est saisie dans Réglages
 if (!cfg.tmdb && !cfg.tmdbOff) cfg.tmdb = TMDB_DEFAULT;
@@ -928,7 +928,7 @@ SRV = http.createServer(async (req, res) => {
     /* --- configuration --- */
     if (p === '/api/config' && !POST) {
       const libs = cfg.libraries.map((l, id) => ({ id, uid: l.uid, name: l.name, type: l.type, language: l.language, paths: admin ? l.paths : undefined, groups: l.groups })).filter(l => allowedLib(me, l));
-      const o = { serverName: cfg.serverName, version: VERSION, libraries: libs, iptv: { xtream: !!cfg.xtream && iptvOK, m3u: !!cfg.m3u && iptvOK }, ffmpeg: !!FFMPEG, tmdbSet: !!cfg.tmdb, themeMusic: cfg.themeMusic !== false, sagaMin: cfg.sagaMin, me: pubUser(me) };
+      const o = { serverName: cfg.serverName, version: VERSION, libraries: libs, iptv: { xtream: !!cfg.xtream && iptvOK, m3u: !!cfg.m3u && iptvOK }, ffmpeg: !!FFMPEG, tmdbSet: !!cfg.tmdb, themeMusic: cfg.themeMusic !== false, sagaMin: cfg.sagaMin, audioLang: cfg.audioLang || 'fr', me: pubUser(me) };
       if (admin) Object.assign(o, { dataDir: DATA, dataError: WRITE_ERR, dataNote: DATA_NOTE, xtream: cfg.xtream ? { host: cfg.xtream.host, user: cfg.xtream.user } : null, m3u: cfg.m3u, tmdb: { set: !!cfg.tmdb, error: tmdbErr }, scanMinutes: cfg.scanMinutes, transcoder: cfg.transcoder, encoders: ENC, ffprobe: !!FFPROBE, platform: process.platform });
       return J(req, res, o);
     }
@@ -947,6 +947,7 @@ SRV = http.createServer(async (req, res) => {
       if (b.serverName) cfg.serverName = String(b.serverName).trim().slice(0, 40) || 'TBSA-Serveur';
       if (b.scanMinutes !== undefined) cfg.scanMinutes = Math.max(0, Math.min(1440, +b.scanMinutes || 0));
       if ('themeMusic' in b) cfg.themeMusic = !!b.themeMusic;
+      if (b.audioLang !== undefined) cfg.audioLang = ['fr', 'en', 'es', 'de', 'it', 'orig'].includes(b.audioLang) ? b.audioLang : 'fr';
       if (b.sagaMin !== undefined) cfg.sagaMin = Math.max(0, Math.min(6, Math.round(+b.sagaMin) || 0));
       if (b.transcoder) { const t = b.transcoder; if (['none', 'nvenc', 'qsv', 'amf'].includes(t.hw)) cfg.transcoder.hw = t.hw; if (['ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium'].includes(t.preset)) cfg.transcoder.preset = t.preset; if (t.maxSessions) cfg.transcoder.maxSessions = Math.max(1, Math.min(12, +t.maxSessions || 3)); }
       saveCfg(); XC.clear(); schedule(); if (b.libraries) setImmediate(scan); else if (b.tmdb) setImmediate(enrich);

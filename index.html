@@ -33,6 +33,7 @@ h1,h2,h3{margin:0}
 #nav a:hover{color:#fff}#nav a.on{color:#fff;font-weight:700;background:rgba(147,51,234,.28)}
 .ibtn{background:none;border:0;cursor:pointer;width:calc(42 * var(--u));height:calc(42 * var(--u));border-radius:50%;display:grid;place-items:center;color:#fff}
 .ibtn:hover{background:rgba(255,255,255,.12)}
+.dh2 .ibtn,.ibtn.trx{padding:0;box-sizing:border-box;flex:none;display:flex;align-items:center;justify-content:center;line-height:0}.dh2 .ibtn svg,.ibtn.trx svg{display:block;flex:none;width:calc(26 * var(--u));height:calc(26 * var(--u));margin:0;position:static}
 #bscan svg,#bs svg{position:absolute;left:50%;top:50%;margin:-12px 0 0 -12px}#bu{border-radius:calc(10 * var(--u));padding:0}#bu .avatar{position:absolute;left:50%;top:50%;margin:calc(-19 * var(--u)) 0 0 calc(-19 * var(--u))}.ibtn{position:relative}.ibtn:focus-visible,.nofv .ibtn:focus{outline:none;box-shadow:0 0 0 calc(3 * var(--u)) #fff,0 0 0 calc(7 * var(--u)) rgba(147,51,234,.6)}
 .avatar{width:calc(38 * var(--u));height:calc(38 * var(--u));border-radius:calc(8 * var(--u));display:grid;place-items:center;font-weight:800;font-size:calc(18 * var(--u));color:#fff;background:linear-gradient(135deg,var(--red),#3b0f7a)}
 #view{min-height:100vh;padding-bottom:calc(60 * var(--u))}
@@ -349,6 +350,7 @@ function playIntro() {
     v.onpause = function () { if (!fin && !v.ended) setTimeout(function () { if (!fin && v.paused && !v.ended) { var pp = v.play(); if (pp && pp.catch) pp.catch(function () {}); } }, 60); };   /* le stick met parfois la vidéo en pause tout seul : on la relance */
     o.addEventListener('click', function (e) { if (Date.now() - t0 < 2500) return; skip(e); }); document.addEventListener('keydown', skip, true);
     o.appendChild(v); document.body.appendChild(o);
+    try { v.volume = 0.4; } catch (e) {}   // volume de l'intro : 40 %
     var p = v.play(); if (p && p.catch) p.catch(function () { v.muted = true; var q = v.play(); if (q && q.catch) q.catch(end); });
     t1 = setTimeout(function () { if (!v.currentTime) end(); }, 6000);      /* la vidéo ne démarre pas : on n'attend pas */
     t2 = setTimeout(end, 40000);
@@ -539,7 +541,7 @@ function buildHeader() {
   if (c.iptv.xtream) tabs.push(['live', 'TV en direct'], ['vod', 'Films IPTV'], ['series', 'Séries IPTV']);
   if (c.iptv.m3u) tabs.push(['m3u', 'Playlist M3U']);
   tabs.push(['list', 'Ma liste'], ['youtube', 'YouTube']); if (S.me.admin) tabs.push(['screen', '🖥 Écran du PC']); if (!document.documentElement.classList.contains('tv')) tabs.push(['remote', '🎤 Télécommande']);
-  $('#top').innerHTML = '<a class="logo" href="#/home">' + LOGO + '</a><nav id="nav">' + tabs.map(function (t) { return '<a href="#/' + t[0] + '" data-r="' + t[0] + '">' + t[1] + '</a>'; }).join('') + '</nav>' +
+  $('#top').innerHTML = '<a class="logo" href="#/home" tabindex="-1">' + LOGO + '</a><nav id="nav">' + tabs.map(function (t) { return '<a href="#/' + t[0] + '" data-r="' + t[0] + '">' + t[1] + '</a>'; }).join('') + '</nav>' +
     (S.me.admin ? '<button class="ibtn" id="bscan" title="Scanner les bibliothèques (nouveaux films et séries)">' + ic('refresh') + '</button>' : '') + (S.me.kid ? '' : '<button class="ibtn" id="bdl" title="Téléchargements en cours" style="position:relative;font-size:20px;line-height:1">⬇<span id="bdn" style="display:none;position:absolute;top:-2px;right:-4px;background:#9333ea;color:#fff;border-radius:9px;font-size:11px;min-width:17px;height:17px;line-height:17px;text-align:center;font-weight:700"></span></button>') + '<button class="ibtn" id="bs" title="Rechercher">' + ic('search') + '</button><button class="ibtn" id="bu" title="Profil"><span class="avatar">' + esc(S.me.name.charAt(0).toUpperCase()) + '</span></button>';
   $('#bs').onclick = function () { go('#/search'); };
   if ($('#bdl')) { $('#bdl').onclick = function () { dlDlg(); };
@@ -767,7 +769,7 @@ function libHome(kind, title) {
 /* ===== Mode télé : télécommande ===== */
 function applyTV() {
   try {
-    if (/[?&]tv=1/.test(location.search)) localStorage.setItem('tv', '1'); if (/[?&]tv=0/.test(location.search)) localStorage.removeItem('tv');
+    if (/[?&]tv=1/.test(location.search)) localStorage.setItem('tv', '1'); if (/[?&]tv=0/.test(location.search)) localStorage.removeItem('tv'); if (/[?&]ptr=1/.test(location.search)) { localStorage.setItem('ptr', '1'); localStorage.setItem('tv', '1'); } if (/[?&]ptr=0/.test(location.search)) localStorage.removeItem('ptr'); if (localStorage.getItem('ptr')) document.body.classList.add('ptr');
     if (localStorage.getItem('tv') || /SmartTV|Smart-TV|Tizen|Web0S|WebOS|HbbTV|VIDAA|BRAVIA|Android TV|TBSA-TV|AFTM|CrKey|NetCast/i.test(navigator.userAgent)) { document.body.classList.add('tv'); document.documentElement.classList.add('tv'); }
   } catch (e) {}
 }
@@ -834,6 +836,57 @@ function goBack() {
   if (S.nav > 1) history.back(); else go('#/home'); return true;
 }
 window.__back = goBack;
+// Pas de bouton « diffuser / Cast » du navigateur sur les vidéos (intro + lecteur)
+(function () {
+  var st = document.createElement('style'); st.textContent = 'video::-internal-media-controls-overlay-cast-button,video::-webkit-media-controls-overlay-cast-button{display:none!important}'; document.head.appendChild(st);
+  var PX = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'; var fix = function (v) { try { if (!v.getAttribute('poster')) v.setAttribute('poster', PX); v.disableRemotePlayback = true; v.setAttribute('disableRemotePlayback', ''); v.setAttribute('controlsList', 'nodownload nocastbutton noremoteplayback'); } catch (e) {} };
+  document.querySelectorAll('video').forEach(fix);
+  new MutationObserver(function (ms) { ms.forEach(function (m) { m.addedNodes.forEach(function (n) { if (n.nodeType === 1) { if (n.tagName === 'VIDEO') fix(n); else if (n.querySelectorAll) n.querySelectorAll('video').forEach(fix); } }); }); }).observe(document.documentElement, { childList: true, subtree: true });
+  var ce = document.createElement; document.createElement = function (t) { var e = ce.apply(document, arguments); if (String(t).toLowerCase() === 'video') fix(e); return e; };
+})();
+
+// Mode pointeur : certaines télécommandes (projecteurs…) n'envoient que des mouvements de souris.
+// Activé par ?ptr=1 : le mouvement devient des flèches, le clic devient OK, le curseur est masqué.
+(function () {
+  var st = document.createElement('style'); st.textContent = 'body.ptr,body.ptr *{cursor:none!important}#ptrh{position:fixed;left:50%;bottom:4vh;transform:translateX(-50%);background:rgba(19,13,29,.92);color:#ece8f4;padding:12px 22px;border-radius:12px;font-size:20px;z-index:99999;border:1px solid #9333ea;pointer-events:none}'; document.head.appendChild(st);
+  var ax = 0, ay = 0, lt = 0, lx = null, ly = null, hint = null, noLock = false, T = +(function () { try { return localStorage.getItem('ptrT'); } catch (e) { return 0; } })() || 60;
+  var on = function () { return document.body.classList.contains('ptr'); };
+  var locked = function () { return document.pointerLockElement === document.body; };
+  var key = function (k) {
+    var kc = { ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Enter: 13, Escape: 27 }[k], t = document.activeElement || document.body;
+    ['keydown', 'keyup'].forEach(function (n) { try { t.dispatchEvent(new KeyboardEvent(n, { key: k, keyCode: kc, which: kc, bubbles: true, cancelable: true })); } catch (e) {} });
+  };
+  var showHint = function (on_) {
+    if (on_ && !hint) { hint = document.createElement('div'); hint.id = 'ptrh'; hint.textContent = 'Appuyez sur OK pour activer la navigation'; document.body.appendChild(hint); }
+    if (!on_ && hint) { hint.remove(); hint = null; }
+  };
+  var lock = function () { try { if (document.body.requestPointerLock) { var r = document.body.requestPointerLock(); if (r && r.catch) r.catch(function () { noLock = true; showHint(false); }); } else noLock = true; } catch (e) { noLock = true; } };
+  var step = function (dx, dy) {
+    var now = Date.now(); if (now - lt > 250) { ax = 0; ay = 0; } lt = now; ax += dx; ay += dy;
+    if (Math.abs(ax) >= T && Math.abs(ax) >= Math.abs(ay)) { key(ax > 0 ? 'ArrowRight' : 'ArrowLeft'); ax = 0; ay = 0; }
+    else if (Math.abs(ay) >= T) { key(ay > 0 ? 'ArrowDown' : 'ArrowUp'); ax = 0; ay = 0; }
+  };
+  document.addEventListener('mousemove', function (e) {
+    if (!on()) return;
+    if (locked()) return step(e.movementX || 0, e.movementY || 0);
+    if (noLock) { if (lx !== null) step(e.clientX - lx, e.clientY - ly); lx = e.clientX; ly = e.clientY; }
+  }, true);
+  var activate = function () {
+    var a = document.activeElement;
+    if (a && a !== document.body && /^(BUTTON|A|INPUT|SELECT|TEXTAREA)$/.test(a.tagName) && a.click) a.click(); else key('Enter');
+  };
+  document.addEventListener('click', function (e) {
+    if (!on() || !e.isTrusted) return;
+    e.preventDefault(); e.stopPropagation();
+    if (!noLock && !locked()) { lock(); return; }   // premier OK : active la capture du pointeur
+    activate();
+  }, true);
+  document.addEventListener('contextmenu', function (e) { if (on()) { e.preventDefault(); key('Escape'); } }, true);   // clic droit = Retour
+  document.addEventListener('pointerlockchange', function () { showHint(on() && !locked() && !noLock); });
+  document.addEventListener('pointerlockerror', function () { noLock = true; showHint(false); });
+  setInterval(function () { if (on() && !locked() && !noLock && !hint) showHint(true); if ((!on() || locked() || noLock) && hint) showHint(false); }, 1000);
+})();
+
 document.addEventListener('keydown', function (e) {
   if (PL.open) return;
   var typing = typingEl(e.target);
@@ -1471,10 +1524,23 @@ function can4k() {   // cet appareil sait-il lire la 4K ? réglable dans Préfé
   var m = prefs().res4k || 'auto'; if (m === 'yes') return true; if (m === 'no') return false;
   var dpr = window.devicePixelRatio || 1, px = Math.max(screen.width || 0, screen.height || 0) * dpr; return px >= 3000;
 }
+var AUD_LG = { fr: [['fr', 'fre', 'fra'], /fran[cç]|french|\bvf[fiq]?\b/], en: [['en', 'eng'], /english|anglais|\bvo\b/], es: [['es', 'spa'], /espa|spanish|castell/], de: [['de', 'ger', 'deu'], /allem|german|deutsch/], it: [['it', 'ita'], /ital/] };
+// Piste audio choisie : langue du serveur (Réglages > Général > Audio), sinon piste par défaut du fichier
+function pickAudio(au) {
+  var dflt = au.filter(function (a) { return a.def; })[0], di = dflt ? au.indexOf(dflt) : 0, L = (S.cfg && S.cfg.audioLang) || 'fr', g = AUD_LG[L];
+  if (!au.length || !g) return di;
+  var best = -1;
+  au.forEach(function (a, n) {
+    var lg = String(a.lang || '').toLowerCase(), tt = String(a.title || '').toLowerCase();
+    if (/comment|descri|audiodesc|malvoy|\bad\b/.test(tt)) return;
+    if ((g[0].indexOf(lg) >= 0 || g[1].test(tt)) && best < 0) best = n;
+  });
+  return best >= 0 ? best : di;
+}
 function playPlan(d) {
   if (!d || !d.ffmpeg || !d.info) return 'direct';
   var i = d.info, v = document.createElement('video'), cont = String(i.container || ''), vi = i.video || {}, vc = vi.codec, au = i.audio || [];
-  var dflt = au.filter(function (a) { return a.def; })[0], tr = dflt || au[0] || {}, ac = tr.codec;
+  var dflt = au.filter(function (a) { return a.def; })[0], ci = pickAudio(au), tr = au[ci] || au[0] || {}, ac = tr.codec;
   var h264ok = vc === 'h264' && !/10|4:2:2|4:4:4/.test(vi.profile || '') && !vi.hdr;
   var videoOK = h264ok || vc === 'vp8' || vc === 'vp9' || (vc === 'av1' && !!v.canPlayType('video/mp4; codecs="av01.0.05M.08"')) || (vc === 'hevc' && !!v.canPlayType('video/mp4; codecs="hvc1.1.6.L93.B0"'));
   var okCont = ['mov', 'matroska', 'ogg', 'webm', 'mp4'].indexOf(cont) >= 0 && (!/matroska/.test(cont) || /Chrome|Chromium|Edg|TBSA/.test(navigator.userAgent));
@@ -1482,7 +1548,7 @@ function playPlan(d) {
   if (audioOK && ac && (tr.ch || 2) > 2 && (isTV() || prefs().forceAudio)) audioOK = false;   // AAC multicanal : souvent muet sur les sticks TV
   if (prefs().forceAudio && ac) audioOK = false;
   if (prefs().adelay && ac) audioOK = false;                                             // décalage du son demandé : il faut passer par la conversion
-  if (dflt && au.indexOf(dflt) > 0) audioOK = false;                                    // piste audio par défaut ≠ première
+  if (ci !== (dflt ? au.indexOf(dflt) : 0)) audioOK = false;                                    // piste audio par défaut ≠ première
   if (isTV() && !can4k() && ((vi.h || 0) > 1100 || (vi.w || 0) > 2000)) return 'full';   // 4K : le stick ne sait pas la décoder fluidement -> conversion en 1080p sur le PC
   if (videoOK && okCont && audioOK) return 'direct';
   return h264ok ? 'remux' : 'full';
@@ -1556,7 +1622,7 @@ async function planFor(d) {
   var info; try { info = await api('/api/info/' + d.id); } catch (e) { info = { subs: [], ffmpeg: false }; }
   var inf = info.info, au = inf ? inf.audio : [], dflt = au.filter(function (a) { return a.def; })[0], pl = playPlan(info), sub = null, pref = prefs().subs;
   if (pref && pref !== 'off') { var m = info.subs.filter(function (s) { return (s.lang || s.label).toLowerCase().indexOf(pref) === 0 || langFr(s.lang).toLowerCase().indexOf(pref === 'fr' ? 'fran' : pref === 'en' ? 'angl' : pref) === 0 || s.label.toLowerCase().indexOf(pref === 'fr' ? 'fran' : 'angl') === 0; }); var nf = m.filter(function (s) { return !/forc/i.test(s.label); }); sub = (nf[0] || m[0] || {}).id || null; }
-  return { info: info, dur: inf && inf.dur ? inf.dur : 0, audio: dflt ? au.indexOf(dflt) : 0, mode: pl === 'direct' ? 'direct' : 'transcode', qsel: pl === 'remux' ? 'remux' : (pl === 'full' ? (isTV() && !can4k() && ['auto', '2160', '1440'].indexOf(prefs().quality || 'auto') >= 0 ? '1080' : (prefs().quality || 'auto')) : 'orig'), sub: sub };
+  return { info: info, dur: inf && inf.dur ? inf.dur : 0, audio: pickAudio(au), mode: pl === 'direct' ? 'direct' : 'transcode', qsel: pl === 'remux' ? 'remux' : (pl === 'full' ? (isTV() && !can4k() && ['auto', '2160', '1440'].indexOf(prefs().quality || 'auto') >= 0 ? '1080' : (prefs().quality || 'auto')) : 'orig'), sub: sub };
 }
 function srcFor(d, plan, t) {
   if (plan.mode === 'direct') return d.kind === 'local' ? '/stream/' + d.id : d.src;
@@ -2085,12 +2151,13 @@ ROUTES.settings = async function (v, p) {
   var pn = $('#pn', v), save = async function (b, msg) { try { await post('/api/config', b); toast(msg || 'Enregistré'); await reloadAll(); buildHeader(); } catch (e) { toast(e.message); } };
   if (tab === 'general') {
     pn.innerHTML = '<h3>Serveur</h3><p class="msg">TBSA-Serveur version ' + esc(cfg.version) + '<br>Dossier des données (réglages, profils, progression) : <b>' + esc(cfg.dataDir) + '</b>' + (cfg.dataNote ? '<br>' + esc(cfg.dataNote) : '') + (cfg.dataError ? '<br><span style="color:#d4b5ff">⚠ Écriture impossible : ' + esc(cfg.dataError) + '</span>' : '') + '</p><label class="fld">Nom du serveur</label><input id="gn" value="' + esc(cfg.serverName) + '"><label class="fld">Scan automatique des bibliothèques (minutes, 0 = désactivé)</label><input id="gs" type="number" min="0" max="1440" value="' + cfg.scanMinutes + '" style="width:140px"><p class="msg">En plus de ce délai, TBSA-Serveur détecte automatiquement les fichiers ajoutés ou supprimés dans vos dossiers.</p>' +
+      '<h3>Audio</h3><label class="fld">Langue audio choisie automatiquement au lancement d’un film ou d’un épisode</label><select id="gal"><option value="fr">Français</option><option value="en">Anglais</option><option value="es">Espagnol</option><option value="de">Allemand</option><option value="it">Italien</option><option value="orig">Piste par défaut du fichier</option></select><p class="msg">Si le fichier n’a pas de piste dans cette langue, la piste par défaut est utilisée. Vous pouvez toujours changer de piste dans le lecteur (bouton Audio). Nécessite ffmpeg.</p>' +
       '<h3>Sagas de films</h3><label class="fld">Regrouper les films d’une même saga (Saw, Terminator, Resident Evil…) sous une seule affiche</label><select id="gsg"><option value="0">Désactivé</option><option value="2">À partir de 2 films</option><option value="3">À partir de 3 films</option><option value="4">À partir de 4 films</option></select><p class="msg">La saga est détectée automatiquement grâce à TMDB (clé TMDB requise). Pour un film non reconnu : Modifier &gt; Général &gt; Saga.</p>' +
       '<h3>Musique d’ambiance</h3><label><input type="checkbox" id="gm" ' + (cfg.themeMusic ? 'checked' : '') + '> Rechercher un extrait de la bande originale en ligne (iTunes) quand aucun fichier <b>theme.mp3</b> n’est présent dans le dossier du film ou de la série.</label><p class="msg">Astuce : placez un fichier <b>theme.mp3</b> (ou .m4a, .ogg) dans le dossier d’un film ou d’une série, il sera joué sur sa fiche. Chaque profil peut couper la musique dans ses préférences.</p><button class="btn red" id="sv">Enregistrer</button>' +
       '<h3>Sauvegarde</h3><p class="msg">Un seul fichier contient vos réglages, profils, bibliothèques, clés, notes et modifications. À garder sur une clé USB pour tout retrouver sur un nouvel ordinateur.</p><a class="btn" id="bk" href="/api/backup" download>Télécharger une sauvegarde</a> <button class="btn ghost" id="rs">Restaurer une sauvegarde…</button><input type="file" id="rf" accept=".tbsa,application/json" style="display:none">';
     $('#rs').onclick = function () { $('#rf').click(); };
     $('#rf').onchange = function () { var f = this.files[0]; if (!f) return; if (!confirm('Remplacer les réglages actuels par ceux de la sauvegarde ? Le serveur va redémarrer.')) return; var fr = new FileReader(); fr.onload = async function () { try { toast('Restauration en cours…', 6000); await fetch('/api/restore', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: fr.result }).then(function (r) { return r.json(); }).then(function (j) { if (j.error) throw new Error(j.error); }); toast('Sauvegarde restaurée : redémarrage…', 8000); var n = 0, t = setInterval(function () { n++; fetch('/api/ping').then(function (r) { return r.json(); }).then(function (j) { if (j && j.name && n > 2) { clearInterval(t); location.reload(); } }).catch(function () {}); if (n > 40) { clearInterval(t); toast('Relancez TBSA-Serveur pour terminer la restauration', 10000); } }, 1500); } catch (e) { toast(e.message); } }; fr.readAsText(f); };
-    $('#gsg').value = String(cfg.sagaMin == null ? 2 : cfg.sagaMin); $('#sv').onclick = function () { save({ serverName: $('#gn').value, scanMinutes: $('#gs').value, themeMusic: $('#gm').checked, sagaMin: $('#gsg').value }); };
+    $('#gsg').value = String(cfg.sagaMin == null ? 2 : cfg.sagaMin); $('#gal').value = (S.cfg && S.cfg.audioLang) || cfg.audioLang || 'fr'; $('#sv').onclick = function () { save({ serverName: $('#gn').value, scanMinutes: $('#gs').value, themeMusic: $('#gm').checked, sagaMin: $('#gsg').value, audioLang: $('#gal').value }); };
   } else if (tab === 'libs') {
     var libs = cfg.libraries;
     pn.innerHTML = '<h3>Bibliothèques</h3><div class="acts" style="margin:0 0 14px"><button class="btn red" id="al">Ajouter une bibliothèque</button><button class="btn" id="sa">Scanner tout</button><button class="btn ghost" id="ra">Actualiser toutes les métadonnées</button><button class="btn ghost" id="cc">Vider les caches</button></div><p class="msg" id="ss"></p><div id="ll"></div>';
