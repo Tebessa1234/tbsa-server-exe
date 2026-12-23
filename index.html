@@ -1285,8 +1285,7 @@ ROUTES.movie = async function (v, p) {
   v.innerHTML = ''; var pr = prog(i.k), resume = pr && !pr.w && pr.dur && pr.pos / pr.dur > 0.02 && pr.pos / pr.dur < 0.92;
   var hero = heroDetail(f, m, function (h) {
     var a = $('.acts', h);
-    if (lm) a.append(actBtn('Lire en local', 'red', function () { go(lm.href); }, 'play'));
-  a.append(actBtn(resume ? 'Reprendre à ' + fmtT(pr.pos) : 'Lecture', 'red', function () { playLocal(i); }, 'play'));
+    a.append(actBtn(resume ? 'Reprendre à ' + fmtT(pr.pos) : 'Lecture', 'red', function () { playLocal(i); }, 'play'));
     if (resume) a.append(actBtn('Depuis le début', '', function () { playLocal(i, true); }));
     a.append(actBtn(m.w ? 'Marquer non vu' : 'Marquer comme vu', 'ghost', async function () { await post('/api/watched', { ks: [i.k], w: !m.w }); await refreshState(); route(); }, 'check'));
     var fav = actBtn(inList('fav', i.k) ? '✓ Ma liste' : '+ Ma liste', 'ghost', async function () { await toggleFav(m); fav.textContent = inList('fav', i.k) ? '✓ Ma liste' : '+ Ma liste'; }); a.append(fav);
@@ -2079,6 +2078,7 @@ ROUTES.xvod = async function (v, p) {
   var a = $('.acts', h), lm = lclFind(name, (i.releasedate || i.releaseDate || ''), false); if (lm) { var lb = el('div', 'lcb', '✓ Déjà dans votre bibliothèque : inutile de consommer votre connexion'); a.before(lb); }
   var pr = prog(k), resume = pr && !pr.w && pr.dur && pr.pos / pr.dur > 0.02 && pr.pos / pr.dur < 0.92;
   var d = function (fs) { return { kind: 'vod', k: k, src: '/xt/movie/' + id + '.' + ext, conv: '/xtconv/movie/' + id + '.' + ext, title: name, poster: i.movie_image, dur: +i.duration_secs || 0, fromStart: fs }; };
+  if (lm) a.append(actBtn('Lire en local', 'red', function () { go(lm.href); }, 'play'));
   a.append(actBtn(resume ? 'Reprendre à ' + fmtT(pr.pos) : 'Lecture', 'red', function () { play([d(false)], 0); }, 'play')); if (resume) a.append(actBtn('Depuis le début', '', function () { play([d(true)], 0); }));
   var fav = actBtn(inList('fav', 'xv|' + id) ? '✓ Ma liste' : '+ Ma liste', 'ghost', async function () { var e = { k: 'xv|' + id, t: name, p: i.movie_image, kind: 'xv' }; if (inList('fav', e.k)) await listAct({ action: 'remove', id: 'fav', k: e.k }); else await listAct({ action: 'add', id: 'fav', item: e }); fav.textContent = inList('fav', e.k) ? '✓ Ma liste' : '+ Ma liste'; }); a.append(fav);
   a.append(actBtn(pr && pr.w ? 'Marquer non vu' : 'Marquer comme vu', 'ghost', async function () { await post('/api/watched', { ks: [k], w: !(pr && pr.w) }); await refreshState(); route(); }, 'check'));
