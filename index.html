@@ -60,7 +60,7 @@ textarea{min-height:calc(110 * var(--u));resize:vertical}
 label.fld{display:block;color:var(--mu);font-size:calc(13 * var(--u));margin:calc(12 * var(--u)) 0 calc(6 * var(--u))}
 /* Hero */
 .hero{position:relative;min-height:74vh;display:flex;align-items:flex-end;padding:0 4vw calc(90 * var(--u));margin-bottom:calc(-60 * var(--u));overflow:hidden}
-.htv{position:absolute;top:0;right:0;bottom:0;left:0;z-index:0;overflow:hidden;opacity:0;transition:opacity 1.4s;pointer-events:none;background:#000;-webkit-mask-image:linear-gradient(180deg,#000 52%,transparent 100%);mask-image:linear-gradient(180deg,#000 52%,transparent 100%)}.htv.on{opacity:1}.htv video{width:100%;height:100%;object-fit:cover;object-position:center 18%}.htv iframe{position:absolute;top:50%;left:50%;width:100%;height:56.25vw;min-height:100%;transform:translate(-50%,-50%);border:0}
+.htv{position:absolute;top:0;right:0;bottom:0;left:0;z-index:0;overflow:hidden;opacity:0;transition:opacity 1.4s;pointer-events:none;background:#000;-webkit-mask-image:linear-gradient(180deg,#000 52%,transparent 100%);mask-image:linear-gradient(180deg,#000 52%,transparent 100%)}.htv.on{opacity:1}.hero .hb{transition:opacity 1.2s}.hero.vid .hb{opacity:0}.htv video{width:100%;height:100%;object-fit:cover;object-position:center 18%}.htv iframe{position:absolute;top:50%;left:50%;width:100%;height:56.25vw;min-height:100%;transform:translate(-50%,-50%);border:0}
 .hb{position:absolute;top:0;right:0;bottom:0;left:0;z-index:0;background-size:cover;background-position:center 18%;-webkit-mask-image:linear-gradient(180deg,#000 52%,transparent 100%);mask-image:linear-gradient(180deg,#000 52%,transparent 100%)}
 .hb::before{content:"";position:absolute;top:0;right:0;bottom:0;left:0;background:linear-gradient(90deg,rgba(11,11,12,.97) 0%,rgba(11,11,12,.74) 38%,rgba(11,11,12,.1) 80%)}
 body.hd::before{opacity:0}
@@ -626,23 +626,23 @@ ROUTES.home = async function (v) {
       (S.me.admin ? '<p><button class="btn red" id="hs">Ouvrir les réglages</button></p>' : '') + '</div>'; if ($('#hs')) $('#hs').onclick = function () { go('#/settings/libs'); }; return;
   }
   // Bandeau principal
-  var cand = null, hm = null;
+  var cand = null, hm = null, hSet = null;
   for (var q = 0; q < cont.length && !hm; q++) { var ci = S.byK[cont[q].k]; if (ci) { hm = ci.type === 'shows' ? mShow(S.showBy[ci.libId + '|' + ci.show]) : mMovie(ci); } }
   if (!hm) { var pool = media.filter(function (m) { return m.kind !== 'saga' && m.bd && m.rating >= 6; }).sort(function (a, b) { return b.added - a.added; }).slice(0, 12); if (!pool.length) pool = media.filter(function (m) { return m.kind !== 'saga' && m.poster; }).slice(0, 8); hm = pool.length ? pool[Math.floor(Math.random() * pool.length)] : (media.filter(function (m) { return m.kind !== 'saga'; })[0] || media[0]); }
   if (hm) {
     var full = null; try { full = await Promise.race([api('/api/item/' + hm.id), new Promise(function (r) { setTimeout(function () { r(null); }, isTV() ? 250 : 700); })]); } catch (e) {}
     var hero = el('div', 'hero'), bg = (full && full.backdrop) || hm.bd || hm.poster; hero.innerHTML = '<div class="hb"' + (bg ? ' style="background-image:url(\'' + esc(bg) + '\')"' : '') + '></div><div class="in"><h1>' + esc(hm.t) + '</h1><div class="meta">' + (full && full.rating ? '<span class="rate">★ ' + (+full.rating).toFixed(1) + '</span>' : '') + (hm.y ? '<span>' + hm.y + '</span>' : '') + (hm.cert ? '<span class="cert">' + esc(hm.cert) + '</span>' : '') + (hm.genres.length ? '<span>' + esc(hm.genres.slice(0, 3).join(' · ')) + '</span>' : '') + '</div>' +
       '<p class="ov-text">' + esc((full && full.overview) || '') + '</p><div class="btns"><button class="btn light" id="hp">' + ic('play', 22) + ' ' + (cont.length && hm.pct ? 'Reprendre' : 'Lecture') + '</button><button class="btn" id="hi">' + ic('info', 22) + ' Plus d’infos</button></div></div>';
-    v.append(hero); $('#hp', hero).onclick = function () { playMedia(hm); }; $('#hi', hero).onclick = function () { go(hm.href); }; heroTrailer(hero, hm);
+    v.append(hero); $('#hp', hero).onclick = function () { playMedia(hm); }; $('#hi', hero).onclick = function () { go(hm.href); }; hSet = makeHeroSetter(hero, hm); heroTrailer(hero, hm);
   }
   var favNodes = favs.map(listItemCard).filter(Boolean); if (favNodes.length) v.append(rowx('Ma liste', favNodes));
   var films = media.filter(function (m) { return (m.kind === 'movie' || m.kind === 'saga') && m.type === 'movies'; }), series = media.filter(function (m) { return m.kind === 'show'; });
   var lastW = Object.keys(S.st.progress).map(function (k) { return Object.assign({ k: k }, S.st.progress[k]); }).filter(function (e) { return e.k.indexOf('f|') === 0 && S.byK[e.k] && (e.w || e.pos > 60); }).sort(function (a, b) { return b.t - a.t; });
   var section = function (head, list, kind) {
-    if (!list.length) return; var isShow = kind === 'show', cardsOf = function (l) { return l.map(function (m) { return mCard(m); }); };
+    if (!list.length) return; var isShow = kind === 'show', cardsOf = function (l) { return l.map(function (m) { var c = mCard(m); if (m.kind !== 'saga') c.addEventListener('focusin', function () { if (hSet) hSet(m, false); }); return c; }); };
     v.append(el('h2', 'sechead', head));
-    v.append(rowx(isShow ? 'Séries ajoutées récemment' : 'Films ajoutés récemment', cardsOf(list.slice().sort(function (a, b) { return b.added - a.added; }).slice(0, isTV() ? 14 : 20))));
     var sg = suggestPick(list, isTV() ? 14 : 20); if (sg.length >= 3) v.append(rowx(isShow ? 'À voir ce soir · séries' : 'À voir ce soir', cardsOf(sg)));
+    v.append(rowx(isShow ? 'Séries ajoutées récemment' : 'Films ajoutés récemment', cardsOf(list.slice().sort(function (a, b) { return b.added - a.added; }).slice(0, isTV() ? 14 : 20))));
     var tp = list.filter(function (m) { return m.rating > 0 && m.poster; }).sort(function (a, b) { return b.rating - a.rating; }).slice(0, 10); if (tp.length >= 3) v.append(rowx(isShow ? 'Top 10 des séries' : 'Top 10 des films', top10(tp)));
     var lw = lastW.filter(function (e) { return (S.byK[e.k].type === 'shows') === isShow; })[0];   // « Parce que vous avez regardé » : même type que le titre regardé
     if (lw) {
@@ -719,7 +719,7 @@ function libHome(kind, title) {
     if (S.me.admin) { var sb = el('button', 'chip scanbtn', ic('refresh', 16) + ' Scanner / actualiser'); sb.onclick = scanNow; bar.append(sb); }
     bar.append(zoomBar()); v.append(bar);
     if (!base.length) { v.append(el('div', 'emp', 'Aucun contenu. Ajoutez une bibliothèque de ce type dans Réglages.')); return; }
-    var by = function (f) { return base.slice().sort(f); }, cards = function (l) { return l.map(function (m) { return mCard(m); }); }, N = 24, seen = {};
+    var by = function (f) { return base.slice().sort(f); }, cards = function (l) { return l.map(function (m) { var c = mCard(m); if (m.kind !== 'saga') c.addEventListener('focusin', function () { if (heroSet) heroSet(m, false); }); return c; }); }, N = 24, seen = {};
     var rail = function (t, l) { if (l.length) v.append(rowx(t, cards(l.slice(0, N)))); };
     // Bandeau : le dernier titre à reprendre de cette bibliothèque (sinon un titre au hasard)
     var hm = null, c0 = continueList();
@@ -731,15 +731,13 @@ function libHome(kind, title) {
       var hero = el('div', 'hero lib'), bg = (full && full.backdrop) || hm.bd || hm.poster; hero.innerHTML = '<div class="hb"' + (bg ? ' style="background-image:url(\'' + esc(bg) + '\')"' : '') + '></div><div class="in"><h1>' + esc(hm.t) + '</h1><div class="meta">' + (full && full.rating ? '<span class="rate">★ ' + (+full.rating).toFixed(1) + '</span>' : '') + (hm.y ? '<span>' + hm.y + '</span>' : '') + (hm.genres && hm.genres.length ? '<span>' + esc(hm.genres.slice(0, 3).join(' · ')) + '</span>' : '') + '</div>' +
         '<p class="ov-text">' + esc((full && full.overview) || '') + '</p><div class="btns"><button class="btn light" id="hp">' + ic('play', 22) + ' ' + (hasCont && hm.pct ? 'Reprendre' : 'Lecture') + '</button><button class="btn" id="hi">' + ic('info', 22) + ' Plus d’infos</button></div></div>';
       v.append(hero); $('#hp', hero).onclick = function () { playMedia(hm); }; $('#hi', hero).onclick = function () { go(hm.href); }; heroTrailer(hero, hm);
-      var hCur = hm, hTok = 0, hT = 0;
-      heroSet = function (m, cont, playFn) {   // le bandeau suit le curseur : image, titre et résumé changent quand on passe sur un autre titre
-        if (!m || hCur === m) return; hCur = m; var tk = ++hTok, bg0 = m.bd || m.poster; heroTrailer(hero, m);
-        if (bg0) $('.hb', hero).style.backgroundImage = 'url("' + bg0 + '")';
-        $('h1', hero).textContent = m.t; $('.meta', hero).innerHTML = (m.y ? '<span>' + m.y + '</span>' : '') + (m.genres && m.genres.length ? '<span>' + esc(m.genres.slice(0, 3).join(' · ')) + '</span>' : ''); $('.ov-text', hero).textContent = '';
-        $('#hp', hero).innerHTML = ic('play', 22) + ' ' + (cont ? 'Reprendre' : 'Lecture'); $('#hp', hero).onclick = function () { (playFn || function () { playMedia(m); })(); }; $('#hi', hero).onclick = function () { go(m.href); };
-        clearTimeout(hT); hT = setTimeout(function () { api('/api/item/' + m.id).then(function (f) { if (tk !== hTok || !f) return; if (f.backdrop) $('.hb', hero).style.backgroundImage = 'url("' + f.backdrop + '")'; $('.ov-text', hero).textContent = f.overview || ''; if (f.rating) $('.meta', hero).insertAdjacentHTML('afterbegin', '<span class="rate">★ ' + (+f.rating).toFixed(1) + '</span>'); }).catch(function () {}); }, 280);
-      };
+      heroSet = makeHeroSetter(hero, hm);
     }
+    rail('À voir ce soir', suggestPick(base, N));
+    // Reprendre
+    var cl = continueList().filter(function (e) { var i = S.byK[e.k]; return i && i.type === kind && (F.lib < 0 || i.libId === F.lib); }), sd = {}, rc = [];
+    cl.forEach(function (e) { var i = S.byK[e.k], key = kind === 'shows' ? i.libId + '|' + i.show : e.k; if (!sd[key]) { sd[key] = 1; var rcd = resumeCard(e), sh = kind === 'shows' ? S.showBy[i.libId + '|' + i.show] : null, mm = kind === 'shows' ? (sh ? mShow(sh) : null) : mMovie(i); if (mm) rcd.addEventListener('focusin', function () { if (heroSet) heroSet(mm, true, function () { playLocal(i); }); }); rc.push(rcd); } });
+    if (rc.length) v.append(rowx('Reprendre', rc));
     // Top 10 du moment (TMDB), pas limité à mes fichiers ; les titres que je n'ai pas ouvrent leur fiche avec « pas dans la bibliothèque »
     try {
       var tp = await api('/api/top?type=' + kind + '&lib=' + F.lib);
@@ -751,12 +749,7 @@ function libHome(kind, title) {
         v.append(rowx('Top 10 ' + (kind === 'shows' ? 'séries' : 'films') + (tp.genre ? ' ' + tp.genre.toLowerCase() : '') + ' du moment', top10(tl)));
       }
     } catch (e) {}
-    // Reprendre
-    var cl = continueList().filter(function (e) { var i = S.byK[e.k]; return i && i.type === kind && (F.lib < 0 || i.libId === F.lib); }), sd = {}, rc = [];
-    cl.forEach(function (e) { var i = S.byK[e.k], key = kind === 'shows' ? i.libId + '|' + i.show : e.k; if (!sd[key]) { sd[key] = 1; var rcd = resumeCard(e), sh = kind === 'shows' ? S.showBy[i.libId + '|' + i.show] : null, mm = kind === 'shows' ? (sh ? mShow(sh) : null) : mMovie(i); if (mm) rcd.addEventListener('focusin', function () { if (heroSet) heroSet(mm, true, function () { playLocal(i); }); }); rc.push(rcd); } });
-    if (rc.length) v.append(rowx('Reprendre', rc));
     var yr = new Date().getFullYear();
-    rail('À voir ce soir', suggestPick(base, N));
     rail('Ajoutés récemment', by(function (a, b) { return b.added - a.added; }));
     rail('Sortis récemment', by(function (a, b) { return (b.y || 0) - (a.y || 0) || b.added - a.added; }).filter(function (m) { return m.y; }));
     rail('Les mieux notés', by(function (a, b) { return b.rating - a.rating; }).filter(function (m) { return m.rating > 0; }));
@@ -1002,9 +995,9 @@ function heroDetail(f, m, acts) {
 }
 
 // Bande-annonce en fond du bandeau (accueil + bibliothèques) : son faible ou moyen, désactivable dans Préférences
-var HT = { tok: 0, t: 0, iv: 0, node: null };
+var HT = { tok: 0, t: 0, iv: 0, node: null, hero: null };
 function heroTrailerStop() {
-  clearTimeout(HT.t); clearInterval(HT.iv); HT.tok++;
+  clearTimeout(HT.t); clearInterval(HT.iv); HT.tok++; if (HT.hero) { HT.hero.classList.remove('vid'); HT.hero = null; }
   if (HT.node) { try { var vv = HT.node.querySelector('video'); if (vv) { vv.pause(); vv.removeAttribute('src'); vv.load(); } } catch (e) {} HT.node.remove(); HT.node = null; }
 }
 function heroTrailer(hero, m) {
@@ -1016,18 +1009,18 @@ function heroTrailer(hero, m) {
     var r; try { r = await api('/api/trailer/' + m.id); } catch (e) { return; }
     if (tk !== HT.tok || !r || r.none || (!(r.local && r.ready) && !r.direct && !r.yt)) return;
     var box = el('div', 'htv'), hb = $('.hb', hero); if (!hb) return; hb.after(box); HT.node = box;
-    var show = function () { if (tk === HT.tok) box.classList.add('on'); };
+    var show = function () { if (tk === HT.tok) { box.classList.add('on'); hero.classList.add('vid'); HT.hero = hero; } };
     var unm = function () { var vv = box.querySelector('video'); if (vv) { vv.muted = false; vv.volume = vol; vv.play().catch(function () {}); } };
     if ((r.local && r.ready) || r.direct) {
       var vd = el('video'); vd.autoplay = true; vd.playsInline = true; vd.setAttribute('playsinline', ''); vd.volume = vol; vd.disablePictureInPicture = true;
-      vd.onplaying = show; vd.onerror = function () { if (tk === HT.tok) heroTrailerStop(); }; vd.onended = function () { box.classList.remove('on'); setTimeout(function () { if (tk === HT.tok) heroTrailerStop(); }, 1500); };
+      vd.onplaying = show; vd.onerror = function () { if (tk === HT.tok) heroTrailerStop(); }; vd.onended = function () { box.classList.remove('on'); hero.classList.remove('vid'); setTimeout(function () { if (tk === HT.tok) heroTrailerStop(); }, 1500); };
       vd.src = r.direct ? r.direct : '/trailer-file/' + m.id; box.append(vd);
       var pr = vd.play(); if (pr && pr.catch) pr.catch(function () { vd.muted = true; vd.play().catch(function () {}); var f = function () { unm(); document.removeEventListener('keydown', f, true); document.removeEventListener('pointerdown', f, true); }; document.addEventListener('keydown', f, true); document.addEventListener('pointerdown', f, true); });
     } else {
       var fr = el('iframe'); fr.allow = 'autoplay; encrypted-media'; fr.setAttribute('tabindex', '-1'); fr.referrerPolicy = 'strict-origin-when-cross-origin';
       fr.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(r.yt) + '?autoplay=1&mute=1&controls=0&disablekb=1&fs=0&rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&enablejsapi=1&loop=0';
       fr.onload = function () { var send = function (f, a) { try { fr.contentWindow.postMessage(JSON.stringify({ event: 'command', func: f, args: a || [] }), '*'); } catch (e) {} }; setTimeout(function () { send('setVolume', [Math.round(vol * 100)]); send('unMute'); show(); }, 1200); };
-      box.append(fr); setTimeout(function () { if (tk === HT.tok) { box.classList.remove('on'); setTimeout(function () { if (tk === HT.tok) heroTrailerStop(); }, 1500); } }, 75000);
+      box.append(fr); setTimeout(function () { if (tk === HT.tok) { box.classList.remove('on'); hero.classList.remove('vid'); setTimeout(function () { if (tk === HT.tok) heroTrailerStop(); }, 1500); } }, 75000);
     }
     HT.iv = setInterval(function () { if (tk !== HT.tok) return; if (!document.body.contains(hero) || (PL && PL.open) || S.ovs.length || document.hidden) heroTrailerStop(); }, 1500);
   }, isTV() ? 3500 : 2500);
@@ -1041,6 +1034,16 @@ function suggestPick(list, n) {
     var aff = 0; (m.genres || []).forEach(function (g) { aff += (gw[g] || 0) / mx; });
     return { m: m, s: (m.rating || 5) / 2 + Math.min(aff, 2) + hs(m.id) * 2.2 };
   }).sort(function (a, b) { return b.s - a.s; }).slice(0, n).map(function (x) { return x.m; });
+}
+function makeHeroSetter(hero, hm) {
+  var hCur = hm, hTok = 0, hT = 0;
+  return function (m, cont, playFn) {   // le bandeau suit le curseur : image, titre et résumé changent quand on passe sur un autre titre
+        if (!m || hCur === m || (hCur && hCur.id === m.id && hCur.kind === m.kind)) return; hCur = m; var tk = ++hTok, bg0 = m.bd || m.poster; heroTrailer(hero, m);
+        if (bg0) $('.hb', hero).style.backgroundImage = 'url("' + bg0 + '")';
+        $('h1', hero).textContent = m.t; $('.meta', hero).innerHTML = (m.y ? '<span>' + m.y + '</span>' : '') + (m.genres && m.genres.length ? '<span>' + esc(m.genres.slice(0, 3).join(' · ')) + '</span>' : ''); $('.ov-text', hero).textContent = '';
+        $('#hp', hero).innerHTML = ic('play', 22) + ' ' + (cont ? 'Reprendre' : 'Lecture'); $('#hp', hero).onclick = function () { (playFn || function () { playMedia(m); })(); }; $('#hi', hero).onclick = function () { go(m.href); };
+        clearTimeout(hT); hT = setTimeout(function () { api('/api/item/' + m.id).then(function (f) { if (tk !== hTok || !f) return; if (f.backdrop) $('.hb', hero).style.backgroundImage = 'url("' + f.backdrop + '")'; $('.ov-text', hero).textContent = f.overview || ''; if (f.rating) $('.meta', hero).insertAdjacentHTML('afterbegin', '<span class="rate">★ ' + (+f.rating).toFixed(1) + '</span>'); }).catch(function () {}); }, 280);
+      };
 }
 async function playTrailer(m) {
   var r; try { r = await api('/api/trailer/' + m.id); } catch (e) { toast(e.message); return; }
