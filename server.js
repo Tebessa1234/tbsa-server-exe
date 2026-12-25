@@ -3,7 +3,7 @@
 'use strict';
 const os = require('os'), crypto = require('crypto'), http = require('http'), https = require('https'), fs = require('fs'), path = require('path'), zlib = require('zlib');
 const { spawn, spawnSync, execFile } = require('child_process');
-const FORCED_PORT = !!process.env.PORT; let PORT = +process.env.PORT || 8585; const VERSION = '3.30.1', STARTED = Date.now();
+const FORCED_PORT = !!process.env.PORT; let PORT = +process.env.PORT || 8585; const VERSION = '3.31.0', STARTED = Date.now();
 const BASE = process.pkg ? path.dirname(process.execPath) : __dirname;
 function writable(d) { try { fs.mkdirSync(d, { recursive: true }); const t = path.join(d, '.w' + process.pid); fs.writeFileSync(t, '1'); fs.unlinkSync(t); return true; } catch { return false; } }
 function copyDir(a, b) { fs.mkdirSync(b, { recursive: true }); for (const e of fs.readdirSync(a, { withFileTypes: true })) { const x = path.join(a, e.name), y = path.join(b, e.name); if (e.isDirectory()) copyDir(x, y); else fs.copyFileSync(x, y); } }
@@ -247,9 +247,10 @@ function localArt(it, kind) {
 }
 
 const TRAILER_FILE = /(?:^|[\s._-])(?:trailer|bande[ ._-]?annonce)(?:[ ._-]*[(\[]?(?:19|20)\d{2}[)\]]?)?(?:[._-]?f\d+)?$/i, TRAILER_DIR = /^(?:trailers?|bandes?[ _-]?annonces?)$/i, VEXT_T = ['mp4', 'mkv', 'webm', 'm4v', 'mov', 'avi', 'ts'];
-function localTrailer(it) {
+function localTrailer(it, n) {
+  let only = false; if (n) { const ep = epOf(it, n); if (!ep) return null; it = ep; only = true; }   // saison : seulement le dossier de cette saison
   const dirs = [path.dirname(it.file)];
-  if (it.type === 'shows') { let d = dirs[0]; for (let n = 0; n < 2; n++) { const q = path.dirname(d); if (q.length > it.root.length && q !== d) { dirs.push(q); d = q; } else break; } }
+  if (it.type === 'shows' && !only) { let d = dirs[0]; for (let n = 0; n < 2; n++) { const q = path.dirname(d); if (q.length > it.root.length && q !== d) { dirs.push(q); d = q; } else break; } }
   const base = path.basename(it.file, path.extname(it.file));
   for (const d of dirs) {
     let names = []; try { names = fs.readdirSync(d); } catch { continue; }
@@ -261,23 +262,28 @@ function localTrailer(it) {
 }
 const TRL = load('trailers.json', {});
 const TRL_DIR = path.join(DATA, 'trailers'), OVT = TRL.__ov || (TRL.__ov = {});
-const ovFile = i => { const o = OVT[mkey(i)]; if (!o || !o.file) return null; const f = o.abs ? o.file : path.join(TRL_DIR, path.basename(o.file)); return fs.existsSync(f) ? f : null; };
+const sk = (i, n) => mkey(i) + (n ? '|s' + n : '');   // clé d'une bande-annonce : la série entière, ou une saison
+const epOf = (i, n) => { if (!n || i.type !== 'shows') return null; let b = null; for (const x of index) if (x.type === 'shows' && x.libId === i.libId && x.show === i.show && x.season === n && (!b || (x.ep || 0) < (b.ep || 0))) b = x; return b; };
+const ovFile = (i, n) => { const o = OVT[sk(i, n)]; if (!o || !o.file) return null; const f = o.abs ? o.file : path.join(TRL_DIR, path.basename(o.file)); return fs.existsSync(f) ? f : null; };
 const dropOvFile = k => { const o = OVT[k]; if (o && o.file && !o.abs) { try { fs.unlinkSync(path.join(TRL_DIR, path.basename(o.file))); } catch {} } };   // bandes-annonces choisies à la main (clé = fiche)
 const ytId = x => { x = String(x || '').trim(); const m = x.match(/(?:v=|youtu\.be\/|embed\/|shorts\/|live\/)([\w-]{11})/) || x.match(/^([\w-]{11})$/); return m ? m[1] : ''; };
-async function trailerList(i) {
+async function trailerList(i, n) {
   const m = M(i); if (!m.id || !cfg.tmdb) return [];
   const kind = i.type === 'shows' ? 'tv' : 'movie', out = [], seen = new Set();
-  for (const lg of [i.lang || 'fr-FR', 'en-US']) { try { const r = await tmdb('/' + kind + '/' + m.id + '/videos', {}, lg); for (const x of (r.results || [])) if (x.site === 'YouTube' && x.key && !seen.has(x.key)) { seen.add(x.key); out.push({ key: x.key, name: x.name || '', type: x.type || '', lang: x.iso_639_1 || '' }); } } catch {} }
+  const paths = (n && i.type === 'shows') ? ['/tv/' + m.id + '/season/' + n + '/videos', '/tv/' + m.id + '/videos'] : ['/' + kind + '/' + m.id + '/videos'];
+  for (const pa of paths) for (const lg of [i.lang || 'fr-FR', 'en-US']) { try { const r = await tmdb(pa, {}, lg); for (const x of (r.results || [])) if (x.site === 'YouTube' && x.key && !seen.has(x.key)) { seen.add(x.key); out.push({ key: x.key, name: x.name || '', type: x.type || '', lang: x.iso_639_1 || '', season: pa.includes('/season/') ? n : 0 }); } } catch {} }
   return out;
 }
-async function trailerFor(i) {
-  const m = M(i), key = i.type === 'shows' ? 'tv' + m.id : 'mv' + m.id, c = TRL[key];
+async function trailerFor(i, n) {
+  n = i.type === 'shows' ? (n || 0) : 0;
+  const m = M(i), key = (i.type === 'shows' ? 'tv' + m.id : 'mv' + m.id) + (n ? 's' + n : ''), c = TRL[key];
   if (c && (c.yt || Date.now() - c.t < 7 * 864e5)) return c;
   if (!m.id || !cfg.tmdb) return {};
   const kind = i.type === 'shows' ? 'tv' : 'movie', lang = (i.lang || 'fr-FR');
   const pick = r => { const l = (r.results || []).filter(x => x.site === 'YouTube' && x.key); return l.find(x => x.type === 'Trailer' && x.official) || l.find(x => x.type === 'Trailer') || l.find(x => x.type === 'Teaser') || l[0]; };
   let t = null;
-  try { t = pick(await tmdb('/' + kind + '/' + m.id + '/videos', {}, lang)); if (!t) t = pick(await tmdb('/' + kind + '/' + m.id + '/videos', {}, 'en-US')); } catch (e) { return {}; }
+  const vp = '/' + kind + '/' + m.id + (n ? '/season/' + n : '') + '/videos';
+  try { t = pick(await tmdb(vp, {}, lang)); if (!t) t = pick(await tmdb(vp, {}, 'en-US')); } catch (e) { return {}; }
   const out = t ? { yt: t.key, name: t.name || '', t: Date.now() } : { t: Date.now() }; TRL[key] = out; save('trailers.json', TRL); return out;
 }
 function localTheme(it) {
@@ -500,7 +506,7 @@ function videoArgs(q) {
 }
 
 /* ---------- bandes-annonces locales : version compatible (MP4 H.264/AAC, faststart) mise en cache ---------- */
-const trSrc = i => ovFile(i) || localTrailer(i);
+const trSrc = (i, n) => (n && (ovFile(i, n) || localTrailer(i, n))) || ovFile(i) || localTrailer(i);
 async function trReady(src) {
   if (/^https?:/.test(src)) return true;
   const pr = await probe(src); if (!pr || !pr.video) return false;
@@ -956,7 +962,15 @@ SRV = http.createServer(async (req, res) => {
 
     /* --- bibliothèque --- */
     if (p === '/api/library') return J(req, res, index.filter(i => allowedLib(me, cfg.libraries[i.libId])).map(i => itemOut(i, S)));
-    if (p.startsWith('/api/trailer/')) { const i = itemFor(me, +p.slice(13)); if (!i) return J(req, res, {}, 404); const ov = OVT[mkey(i)]; if (ov) { if (ov.file) { if (ovFile(i)) return J(req, res, { local: true, manual: true, name: ov.name || '', ready: await trReady(ovFile(i)) || !!(compatPath(ovFile(i)) && fs.existsSync(compatPath(ovFile(i)))) }); } else return J(req, res, ov.none ? { yt: '', none: true, tmdb: !!cfg.tmdb } : ov.direct ? { yt: '', direct: ov.direct, name: ov.name || '', manual: true } : { yt: ov.yt, name: ov.name || '', manual: true, tmdb: !!cfg.tmdb }); } const lt = localTrailer(i); if (lt) return J(req, res, { local: true, ready: await trReady(lt) || !!(compatPath(lt) && fs.existsSync(compatPath(lt))) }); const t = await trailerFor(i); return J(req, res, { yt: t.yt || '', name: t.name || '', tmdb: !!cfg.tmdb }); }
+    if (p.startsWith('/api/trailer/')) { const i = itemFor(me, +p.slice(13)); if (!i) return J(req, res, {}, 404); const sn = Math.max(0, +q.get('s') || 0) * (i.type === 'shows' ? 1 : 0);
+      const lv = async nn => {   // une saison (nn > 0) ou la série entière (nn = 0)
+        const ov = OVT[sk(i, nn)];
+        if (ov) { if (ov.file) { const f = ovFile(i, nn); if (f) return { local: true, manual: true, name: ov.name || '', s: nn, ready: await trReady(f) || !!(compatPath(f) && fs.existsSync(compatPath(f))) }; } else return ov.none ? { yt: '', none: true, tmdb: !!cfg.tmdb, s: nn } : ov.direct ? { yt: '', direct: ov.direct, name: ov.name || '', manual: true, s: nn } : { yt: ov.yt, name: ov.name || '', manual: true, tmdb: !!cfg.tmdb, s: nn }; }
+        const lt = localTrailer(i, nn); if (lt) return { local: true, s: nn, ready: await trReady(lt) || !!(compatPath(lt) && fs.existsSync(compatPath(lt))) };
+        const t = await trailerFor(i, nn); if (t.yt) return { yt: t.yt, name: t.name || '', tmdb: !!cfg.tmdb, s: nn };
+        return null;
+      };
+      let r = sn ? await lv(sn) : null; if (!r) r = await lv(0); return J(req, res, r || { yt: '', name: '', tmdb: !!cfg.tmdb }); }
 
     if (p === '/api/dl-list') { if (!need()) return; return J(req, res, { dir: dlRoot(), films: cfg.dlFilms || path.join(dlRoot(), 'Films'), series: cfg.dlSeries || path.join(dlRoot(), 'Series'), trailers: cfg.dlTrailers || '', jobs: DLJ.map(dlPublic).reverse() }); }
     if (p === '/api/dl-start' && POST) {
@@ -975,8 +989,9 @@ SRV = http.createServer(async (req, res) => {
       } else if (b.type === 'trailer') {
         const i = itemFor(me, +b.id), y = ytId(b.yt); if (!i || !y) return J(req, res, { error: 'Bande-annonce invalide' }, 400);
         let dir = path.dirname(i.file), base = path.basename(i.file, path.extname(i.file)), fn;
-        if (i.type === 'shows') { const par = path.dirname(dir); if (par.length > i.root.length && /season|saison|^s\d+|specials?/i.test(path.basename(dir))) dir = par; fn = 'trailer.mp4'; } else fn = base + '-trailer.mp4';
-        const k = mkey(i), tt = i.type === 'shows' ? (i.show || base) : (i.title || base), custom = !!cfg.dlTrailers; if (custom) fn = cleanN(tt) + '-trailer.mp4'; made.push(dlAdd({ kind: 'bande-annonce', title: 'Bande-annonce : ' + tt, yt: y, file: path.join(custom ? cfg.dlTrailers : dir, fn), trk: k, trc: custom, trt: tt }));
+        const dsn = i.type === 'shows' ? Math.max(0, +b.s || 0) : 0, dep = epOf(i, dsn);
+        if (i.type === 'shows') { if (dep) { dir = path.dirname(dep.file); fn = 'trailer.mp4'; } else { const par = path.dirname(dir); if (par.length > i.root.length && /season|saison|^s\d+|specials?/i.test(path.basename(dir))) dir = par; fn = 'trailer.mp4'; } } else fn = base + '-trailer.mp4';
+        const k = sk(i, dsn), tt = i.type === 'shows' ? (i.show || base) + (dsn ? ' · saison ' + dsn : '') : (i.title || base), custom = !!cfg.dlTrailers; if (custom) fn = cleanN(tt) + '-trailer.mp4'; made.push(dlAdd({ kind: 'bande-annonce', title: 'Bande-annonce : ' + tt, yt: y, file: path.join(custom ? cfg.dlTrailers : dir, fn), trk: k, trc: custom, trt: tt }));
       } else return J(req, res, { error: 'Type inconnu' }, 400);
       return ok({ n: made.length, dir: root });
     }
@@ -1002,16 +1017,16 @@ SRV = http.createServer(async (req, res) => {
       save('config.json', cfg); return ok({ dir: dlRoot() });
     }
     if (p === '/api/mkdir' && POST) { if (!need()) return; const b = JSON.parse(await body(req)), par = normPath(b.path), nm = cleanN(b.name); if (!par || !nm) return J(req, res, { error: 'Nom de dossier invalide' }, 400); const d = path.join(par, nm); try { fs.mkdirSync(d, { recursive: true }); } catch (e) { return J(req, res, { error: 'Création impossible : ' + e.message }, 400); } return ok({ path: d }); }
-    if (p.startsWith('/api/trailer-list/')) { if (!need()) return; const i = itemFor(me, +p.slice(18)); if (!i) return J(req, res, [], 404); return J(req, res, await trailerList(i)); }
+    if (p.startsWith('/api/trailer-list/')) { if (!need()) return; const i = itemFor(me, +p.slice(18)); if (!i) return J(req, res, [], 404); return J(req, res, await trailerList(i, Math.max(0, +q.get('s') || 0))); }
     if (p === '/api/trailer-set' && POST) {
-      if (!need()) return; const b = JSON.parse(await body(req)), i = itemFor(me, +b.id); if (!i) return J(req, res, { error: 'Introuvable' }, 404); const k = mkey(i);
+      if (!need()) return; const b = JSON.parse(await body(req)), i = itemFor(me, +b.id); if (!i) return J(req, res, { error: 'Introuvable' }, 404); const k = sk(i, i.type === 'shows' ? Math.max(0, +b.s || 0) : 0);
       if (b.path) { const f = path.resolve(normPath(b.path)); if (!VEXT_T.includes(path.extname(f).slice(1).toLowerCase()) || !fs.existsSync(f)) return J(req, res, { error: 'Fichier vidéo introuvable' }, 400); dropOvFile(k); OVT[k] = { file: f, abs: true, name: path.basename(f, path.extname(f)).slice(0, 120) }; } else if (b.reset) { dropOvFile(k); delete OVT[k]; } else if (b.none) { dropOvFile(k); OVT[k] = { none: true }; } else { const u = String(b.url || b.yt || '').trim(), y = ytId(u); if (y) { dropOvFile(k); OVT[k] = { yt: y, name: String(b.name || '').slice(0, 120) }; } else if (/^https?:\/\/\S+$/i.test(u)) { dropOvFile(k); OVT[k] = { direct: u, name: String(b.name || '').slice(0, 120) }; } else return J(req, res, { error: 'Lien non reconnu : collez une adresse YouTube ou l’adresse directe d’une vidéo (.mp4, .webm…)' }, 400); }
       save('trailers.json', TRL); return ok({ ov: OVT[k] || null });
     }
     if (p === '/api/trailer-upload' && POST) {   // vidéo envoyée depuis le PC (écrite directement sur le disque, sans tout charger en mémoire)
       if (!need()) { req.resume(); return; } const i = itemFor(me, +q.get('id')), nm = String(q.get('name') || 'video.mp4'), ext = path.extname(nm).slice(1).toLowerCase();
       if (!i || !VEXT_T.includes(ext)) { req.resume(); return J(req, res, { error: 'Format non pris en charge (mp4, mkv, webm, m4v, mov, avi, ts)' }, 400); }
-      fs.mkdirSync(TRL_DIR, { recursive: true }); const k = mkey(i), fn = sha(k + '|' + Date.now()) + '.' + ext, dest = path.join(TRL_DIR, fn), out = fs.createWriteStream(dest); let n = 0, bad = false;
+      fs.mkdirSync(TRL_DIR, { recursive: true }); const k = sk(i, i.type === 'shows' ? Math.max(0, +q.get('s') || 0) : 0), fn = sha(k + '|' + Date.now()) + '.' + ext, dest = path.join(TRL_DIR, fn), out = fs.createWriteStream(dest); let n = 0, bad = false;
       req.on('data', d => { n += d.length; if (n > 4e9 && !bad) { bad = true; req.destroy(); out.destroy(); try { fs.unlinkSync(dest); } catch {} } });
       req.pipe(out);
       out.on('finish', () => { if (bad) return; dropOvFile(k); OVT[k] = { file: fn, name: nm.replace(/\.[^.]+$/, '').slice(0, 120) }; save('trailers.json', TRL); ok({ ok: true }); });
@@ -1019,8 +1034,8 @@ SRV = http.createServer(async (req, res) => {
       req.on('aborted', () => { try { out.destroy(); fs.unlinkSync(dest); } catch {} });
       return;
     }
-    if (p.startsWith('/api/trailer-prepare/')) { const i = itemFor(me, +p.slice(21)), f = i && trSrc(i); if (!f) return J(req, res, {}, 404); if (await trReady(f)) return J(req, res, { ok: true, same: true }); const c = await compatTrailer(f); return c ? J(req, res, { ok: true }) : J(req, res, { error: 'Conversion impossible (ffmpeg ?)' }, 500); }
-    if (p.startsWith('/trailer-file/')) { const i = itemFor(me, +p.slice(14)), f = i && trSrc(i); if (!f) { res.writeHead(404); return res.end(); } let g = f; if (u.searchParams.get('c') || !(await trReady(f))) { const cp = compatPath(f); if (cp && fs.existsSync(cp)) g = cp; } return serveFile(req, res, g, false); }
+    if (p.startsWith('/api/trailer-prepare/')) { const i = itemFor(me, +p.slice(21)), f = i && trSrc(i, +q.get('s') || 0); if (!f) return J(req, res, {}, 404); if (await trReady(f)) return J(req, res, { ok: true, same: true }); const c = await compatTrailer(f); return c ? J(req, res, { ok: true }) : J(req, res, { error: 'Conversion impossible (ffmpeg ?)' }, 500); }
+    if (p.startsWith('/trailer-file/')) { const i = itemFor(me, +p.slice(14)), f = i && trSrc(i, +q.get('s') || 0); if (!f) { res.writeHead(404); return res.end(); } let g = f; if (u.searchParams.get('c') || !(await trReady(f))) { const cp = compatPath(f); if (cp && fs.existsSync(cp)) g = cp; } return serveFile(req, res, g, false); }
     if (p.startsWith('/api/item/')) { const i = itemFor(me, +p.slice(10)); return i ? J(req, res, itemFull(i, S)) : J(req, res, { error: 'introuvable' }, 404); }
     if (p.startsWith('/api/still/')) {   // belle image (1920 px) extraite de l'épisode/film : fond de la fenêtre « épisode suivant »
       const i = itemFor(me, +p.slice(11));

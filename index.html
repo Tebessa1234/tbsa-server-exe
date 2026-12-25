@@ -996,6 +996,10 @@ function heroDetail(f, m, acts) {
 
 // Bande-annonce en fond du bandeau (accueil + bibliothèques) : son faible ou moyen, désactivable dans Préférences
 var HT = { tok: 0, t: 0, iv: 0, node: null, hero: null, cut: false, back: null, full: false, kd: null };
+// Saison à utiliser pour la bande-annonce d'une série : celle choisie sur la fiche, sinon celle du prochain épisode non vu
+function trSeason(m) {
+  try { if (!m || m.kind !== 'show' || !m.ref) return 0; var s = m.ref, sel = S.f['sea|' + s.key]; if (sel != null && !isNaN(+sel)) return +sel; var eps = s.eps || [], lw = eps.filter(function (e) { return isW(e.k); }).pop(), e = eps[lw ? eps.indexOf(lw) + 1 : 0] || eps[0]; return e ? +e.season || 0 : 0; } catch (x) { return 0; }
+}
 function heroTrailerStop() {
   var back = HT.cut ? HT.back : null, bh = HT.hero; HT.cut = false; HT.back = null;
   var wasFull = HT.full; if (HT.full) { HT.full = false; document.body.classList.remove('tvf'); document.removeEventListener('keydown', HT.kd, true); document.removeEventListener('pointerdown', HT.kd, true); }
@@ -1010,7 +1014,7 @@ function heroTrailer(hero, m, opt) {
   var tk = HT.tok, vol = mode === 'mid' ? 0.4 : 0.15;
   HT.t = setTimeout(async function () {
     if (tk !== HT.tok || !document.body.contains(hero) || (PL && PL.open) || S.ovs.length) return;
-    var r; try { r = await api('/api/trailer/' + m.id); } catch (e) { return; }
+    var r; var sn = trSeason(m), sq = sn ? 's=' + sn : ''; try { r = await api('/api/trailer/' + m.id + (sq ? '?' + sq : '')); } catch (e) { return; }
     if (tk !== HT.tok || !r || r.none || (!(r.local && r.ready) && !r.direct && !r.yt)) return;
     var box = el('div', 'htv'), hb = $('.hb', hero); if (!hb) return; hb.after(box); HT.node = box;
     var show = function () { if (tk === HT.tok) { box.classList.add('on'); hero.classList.add('vid'); HT.hero = hero; if (opt && opt.cut && !HT.cut) { HT.cut = true; HT.back = opt.back || null; try { opt.cut(); } catch (e) {} } if (opt && opt.full && !HT.full && window.scrollY < 80) { HT.full = true; document.body.classList.add('tvf'); HT.kd = function (e) { if (e.type === 'keydown' && /^(Audio|Volume|Media)/.test(e.key || '')) return; e.preventDefault(); e.stopPropagation(); heroTrailerStop(); }; document.addEventListener('keydown', HT.kd, true); document.addEventListener('pointerdown', HT.kd, true); } } };
@@ -1018,7 +1022,7 @@ function heroTrailer(hero, m, opt) {
     if ((r.local && r.ready) || r.direct) {
       var vd = el('video'); vd.autoplay = true; vd.playsInline = true; vd.setAttribute('playsinline', ''); vd.volume = vol; vd.disablePictureInPicture = true;
       vd.onplaying = show; vd.onerror = function () { if (tk === HT.tok) heroTrailerStop(); }; vd.onended = function () { box.classList.remove('on'); hero.classList.remove('vid'); if (tk === HT.tok) heroTrailerStop(); };
-      vd.src = r.direct ? r.direct : '/trailer-file/' + m.id; box.append(vd);
+      vd.src = r.direct ? r.direct : '/trailer-file/' + m.id + (sq ? '?' + sq : ''); box.append(vd);
       var pr = vd.play(); if (pr && pr.catch) pr.catch(function () { vd.muted = true; vd.play().catch(function () {}); var f = function () { unm(); document.removeEventListener('keydown', f, true); document.removeEventListener('pointerdown', f, true); }; document.addEventListener('keydown', f, true); document.addEventListener('pointerdown', f, true); });
     } else {
       var fr = el('iframe'); fr.allow = 'autoplay; encrypted-media'; fr.setAttribute('tabindex', '-1'); fr.referrerPolicy = 'strict-origin-when-cross-origin';
@@ -1052,8 +1056,8 @@ function makeHeroSetter(hero, hm) {
 function detailTrailer(m) {
   try { var dh = document.querySelector('.dh'); if (!dh || !m || (m.kind !== 'movie' && m.kind !== 'show')) return; heroTrailer(dh, m, { full: true, cut: function () { stopTheme(); }, back: function () { startTheme(m.id); } }); } catch (e) {}
 }
-async function playTrailer(m) {
-  var r; try { r = await api('/api/trailer/' + m.id); } catch (e) { toast(e.message); return; }
+async function playTrailer(m, sn) {
+  if (sn === undefined) sn = trSeason(m); var sq = sn ? 's=' + sn : '', r; try { r = await api('/api/trailer/' + m.id + (sq ? '?' + sq : '')); } catch (e) { toast(e.message); return; }
   if (r.none) { toast('Bande-annonce désactivée pour ce titre'); return; }
   if (!r.local && !r.yt && !r.direct) { toast(r.tmdb ? 'Aucune bande-annonce trouvée pour ce titre' : 'Ajoutez une clé TMDB dans Réglages pour récupérer les bandes-annonces'); return; }
   stopTheme(); var o = openOv('<div class="trl"></div><button class="ibtn trx" data-a="x" title="Fermer">' + ic('x') + '</button>' + (r.yt ? '<a class="btn ghost trys" target="_blank" rel="noopener" href="https://www.youtube.com/watch?v=' + encodeURIComponent(r.yt) + '">Ouvrir sur YouTube</a>' : ''));
@@ -1063,12 +1067,12 @@ async function playTrailer(m) {
     var msg = el('div'); msg.style.cssText = 'position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:#fff;font-size:1.2em;text-align:center;padding:20px'; box.append(vd, msg);
     var fallback = async function () {
       if (tried || gone || !r.local) return; tried = true; msg.style.display = 'flex'; msg.textContent = 'Préparation de la bande-annonce… (première lecture seulement)';
-      try { await api('/api/trailer-prepare/' + m.id); } catch (e) { msg.textContent = 'Lecture impossible : ' + e.message; return; }
-      if (gone) return; msg.style.display = 'none'; vd.src = '/trailer-file/' + m.id + '?c=1'; try { vd.play(); } catch (e) {}
+      try { await api('/api/trailer-prepare/' + m.id + (sq ? '?' + sq : '')); } catch (e) { msg.textContent = 'Lecture impossible : ' + e.message; return; }
+      if (gone) return; msg.style.display = 'none'; vd.src = '/trailer-file/' + m.id + '?c=1' + (sq ? '&' + sq : ''); try { vd.play(); } catch (e) {}
     };
     vd.onerror = fallback;
     if (r.local && !r.ready) fallback(); else {
-      vd.src = r.direct ? r.direct : '/trailer-file/' + m.id;
+      vd.src = r.direct ? r.direct : '/trailer-file/' + m.id + (sq ? '?' + sq : '');
       if (r.local) setTimeout(function () { if (!gone && !tried && (!vd.videoWidth || vd.currentTime < 0.2)) fallback(); }, 5000);
     }
     vd._gone = function () { gone = true; };
@@ -1156,30 +1160,34 @@ function dlEpisodesDlg(show, eps, label) {
   destRow('series', $('.dmain', o.dlg));
   setTimeout(function () { try { $('#dn', o.dlg).focus(); } catch (e) {} }, 100);
 }
-function dlTrailerAsk(m, key, name) { var o2 = openOv('<div class="dh2"><span>Télécharger la bande-annonce sur le PC</span><button class="ibtn" data-a="x">' + ic('x') + '</button></div><div class="db"><div class="dmain" style="flex:1"><p class="msg">' + esc(name || key) + '</p></div></div><div class="df"><span></span><button class="btn red" data-a="go">Télécharger</button></div>'); $('[data-a=x]', o2.dlg).onclick = function () { o2.close(); }; destRow('trailers', $('.dmain', o2.dlg)); $('[data-a=go]', o2.dlg).onclick = function () { o2.close(); dlStart({ type: 'trailer', id: m.id, yt: key }); }; }
+function dlTrailerAsk(m, key, name, sn) { var o2 = openOv('<div class="dh2"><span>Télécharger la bande-annonce sur le PC</span><button class="ibtn" data-a="x">' + ic('x') + '</button></div><div class="db"><div class="dmain" style="flex:1"><p class="msg">' + esc(name || key) + '</p></div></div><div class="df"><span></span><button class="btn red" data-a="go">Télécharger</button></div>'); $('[data-a=x]', o2.dlg).onclick = function () { o2.close(); }; destRow('trailers', $('.dmain', o2.dlg)); $('[data-a=go]', o2.dlg).onclick = function () { o2.close(); dlStart({ type: 'trailer', id: m.id, yt: key, s: sn || 0 }); }; }
 function trailerDlg(m) {
   var o = openOv('<div class="dh2"><span>Bande-annonce : ' + esc(m.t || m.name || '') + '</span><button class="ibtn" data-a="x">' + ic('x') + '</button></div><div class="db"><div class="dmain" style="flex:1"></div></div><div class="df"><button class="btn ghost" data-a="reset">Remettre en automatique</button><span></span><button class="btn red" data-a="s">Terminé</button></div>');
-  var main = $('.dmain', o.dlg), cur = null, list = null;
-  var send = async function (body, msg) { try { await post('/api/trailer-set', Object.assign({ id: m.id }, body)); toast(msg); await draw(); } catch (e) { toast(e.message); } };
+  var main = $('.dmain', o.dlg), cur = null, list = null, sn = trSeason(m), snums = [];
+  if (m.kind === 'show' && m.ref && m.ref.eps) { var sset = {}; m.ref.eps.forEach(function (e) { sset[e.season] = 1; }); snums = Object.keys(sset).map(Number).sort(function (a, b) { return a - b; }); }
+  if (snums.indexOf(sn) < 0) sn = 0;
+  var qs = function () { return sn ? '?s=' + sn : ''; };
+  var send = async function (body, msg) { try { await post('/api/trailer-set', Object.assign({ id: m.id, s: sn }, body)); toast(msg); await draw(); } catch (e) { toast(e.message); } };
   var draw = async function () {
-    try { cur = await api('/api/trailer/' + m.id); } catch (e) { cur = {}; }
-    if (list === null) { try { list = await api('/api/trailer-list/' + m.id); } catch (e) { list = []; } }
-    var st = cur.none ? 'Désactivée (aucune bande-annonce)' : cur.local ? 'Fichier local du dossier du film' : cur.yt ? (cur.manual ? 'Choisie à la main : ' : 'Automatique : ') + esc(cur.name || cur.yt) : 'Aucune trouvée';
-    main.innerHTML = '<p class="msg">Actuellement : <b>' + st + '</b></p><label class="fld">Coller un lien (YouTube ou adresse directe d’une vidéo .mp4 / .webm)</label><div class="row2"><input id="ty" placeholder="https://www.youtube.com/watch?v=…"><button class="btn sm" data-a="ap">Utiliser ce lien</button></div><label class="fld" style="margin-top:12px">Ou choisir une vidéo qui est déjà sur le PC du serveur</label><div class="row2"><button class="btn sm red" data-a="pf">Parcourir les fichiers du PC…</button><button class="btn sm ghost" data-a="dls">Téléchargements</button></div><label class="fld" style="margin-top:12px">Ou envoyer un fichier depuis cet appareil</label><div class="row2"><button class="btn sm ghost" data-a="pc">Choisir un fichier vidéo…</button><span class="msg" data-r="up" style="margin:0"></span><input type="file" accept="video/*,.mkv,.ts" hidden data-r="fi"></div>' +
+    try { cur = await api('/api/trailer/' + m.id + qs()); } catch (e) { cur = {}; }
+    if (list === null) { try { list = await api('/api/trailer-list/' + m.id + qs()); } catch (e) { list = []; } }
+    var from = sn && !cur.s ? ' (celle de la série : rien de propre à cette saison)' : '', st = cur.none ? 'Désactivée (aucune bande-annonce)' : cur.local ? (cur.manual ? 'Fichier choisi : ' + esc(cur.name || '') : 'Fichier local du dossier ' + (cur.s ? 'de la saison' : 'du film')) + from : cur.yt ? (cur.manual ? 'Choisie à la main : ' : 'Automatique : ') + esc(cur.name || cur.yt) + from : 'Aucune trouvée';
+    main.innerHTML = (snums.length > 1 ? '<label class="fld">Bande-annonce de</label><select id="tsn"><option value="0">Toute la série</option>' + snums.map(function (n) { return '<option value="' + n + '">' + (n ? 'Saison ' + n : 'Épisodes spéciaux') + '</option>'; }).join('') + '</select>' : '') + '<p class="msg">Actuellement : <b>' + st + '</b></p><label class="fld">Coller un lien (YouTube ou adresse directe d’une vidéo .mp4 / .webm)</label><div class="row2"><input id="ty" placeholder="https://www.youtube.com/watch?v=…"><button class="btn sm" data-a="ap">Utiliser ce lien</button></div><label class="fld" style="margin-top:12px">Ou choisir une vidéo qui est déjà sur le PC du serveur</label><div class="row2"><button class="btn sm red" data-a="pf">Parcourir les fichiers du PC…</button><button class="btn sm ghost" data-a="dls">Téléchargements</button></div><label class="fld" style="margin-top:12px">Ou envoyer un fichier depuis cet appareil</label><div class="row2"><button class="btn sm ghost" data-a="pc">Choisir un fichier vidéo…</button><span class="msg" data-r="up" style="margin:0"></span><input type="file" accept="video/*,.mkv,.ts" hidden data-r="fi"></div>' +
       '<h3 style="margin:16px 0 6px">Vidéos proposées' + (list.length ? '' : ' (aucune : clé TMDB absente ou rien trouvé)') + '</h3><div class="tlist"></div><div class="acts" style="margin-top:14px"><button class="btn ghost" data-a="no">Aucune bande-annonce pour ce titre</button></div>';
+    var tsel = $('#tsn', main); if (tsel) { tsel.value = String(sn); tsel.onchange = function () { sn = +tsel.value; list = null; draw(); }; }
     $('[data-a=ap]', main).onclick = function () { var u = $('#ty', main).value.trim(); if (!u) { toast('Collez un lien YouTube'); return; } send({ url: u }, 'Bande-annonce enregistrée'); };
     $('[data-a=no]', main).onclick = function () { send({ none: true }, 'Bande-annonce désactivée'); };
-    if (cur.yt) { var cb = el('button', 'btn sm', 'Télécharger la bande-annonce actuelle sur le PC'); cb.style.margin = '8px 0'; cb.onclick = function () { dlTrailerAsk(m, cur.yt, cur.name); }; main.insertBefore(cb, main.children[1]); }
+    if (cur.yt) { var cb = el('button', 'btn sm', 'Télécharger la bande-annonce actuelle sur le PC'); cb.style.margin = '8px 0'; cb.onclick = function () { dlTrailerAsk(m, cur.yt, cur.name, sn); }; main.insertBefore(cb, main.children[1]); }
     $('[data-a=pf]', main).onclick = async function () { var f = await pickVideo(m.id); if (f) send({ path: f }, 'Bande-annonce choisie'); };
     $('[data-a=dls]', main).onclick = function () { dlDlg(); };
     var fi = $('[data-r=fi]', main), up = $('[data-r=up]', main); $('[data-a=pc]', main).onclick = function () { fi.click(); };
     fi.onchange = function () {
-      var f = fi.files[0]; if (!f) return; var x = new XMLHttpRequest(); x.open('POST', '/api/trailer-upload?id=' + encodeURIComponent(m.id) + '&name=' + encodeURIComponent(f.name));
+      var f = fi.files[0]; if (!f) return; var x = new XMLHttpRequest(); x.open('POST', '/api/trailer-upload?id=' + encodeURIComponent(m.id) + '&s=' + sn + '&name=' + encodeURIComponent(f.name));
       x.upload.onprogress = function (e) { if (e.lengthComputable) up.textContent = 'Envoi… ' + Math.round(e.loaded / e.total * 100) + ' %'; };
       x.onload = function () { if (x.status === 200) { toast('Bande-annonce enregistrée'); draw(); } else { var m2 = ''; try { m2 = JSON.parse(x.responseText).error; } catch (e) {} up.textContent = ''; toast(m2 || 'Envoi impossible'); } };
       x.onerror = function () { up.textContent = ''; toast('Envoi interrompu'); }; up.textContent = 'Envoi… 0 %'; x.send(f);
     };
-    var box = $('.tlist', main); list.forEach(function (x) { var b = el('button', 'btn ghost', esc(x.name || x.key) + ' <small style="opacity:.7">· ' + esc(x.type) + (x.lang ? ' · ' + esc(x.lang) : '') + '</small>'); b.style.cssText = 'display:block;width:100%;text-align:left;margin:0 0 6px'; b.onclick = function () { send({ url: x.key, name: x.name }, 'Bande-annonce enregistrée'); }; var w = el('div'); w.style.cssText = 'display:flex;gap:6px;margin:0 0 6px'; b.style.margin = '0'; b.style.flex = '1'; var dl = el('button', 'btn sm', 'Télécharger sur le PC'); dl.onclick = function () { dlTrailerAsk(m, x.key, x.name); }; w.append(b, dl); box.append(w); });
+    var box = $('.tlist', main); list.forEach(function (x) { var b = el('button', 'btn ghost', esc(x.name || x.key) + ' <small style="opacity:.7">· ' + esc(x.type) + (x.lang ? ' · ' + esc(x.lang) : '') + '</small>'); b.style.cssText = 'display:block;width:100%;text-align:left;margin:0 0 6px'; b.onclick = function () { send({ url: x.key, name: x.name }, 'Bande-annonce enregistrée'); }; var w = el('div'); w.style.cssText = 'display:flex;gap:6px;margin:0 0 6px'; b.style.margin = '0'; b.style.flex = '1'; var dl = el('button', 'btn sm', 'Télécharger sur le PC'); dl.onclick = function () { dlTrailerAsk(m, x.key, x.name, sn); }; w.append(b, dl); box.append(w); });
   };
   $('[data-a=x]', o.dlg).onclick = $('[data-a=s]', o.dlg).onclick = function () { o.close(); };
   $('[data-a=reset]', o.dlg).onclick = function () { send({ reset: true }, 'Remise en automatique'); };
