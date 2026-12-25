@@ -60,6 +60,7 @@ textarea{min-height:calc(110 * var(--u));resize:vertical}
 label.fld{display:block;color:var(--mu);font-size:calc(13 * var(--u));margin:calc(12 * var(--u)) 0 calc(6 * var(--u))}
 /* Hero */
 .hero{position:relative;min-height:74vh;display:flex;align-items:flex-end;padding:0 4vw calc(90 * var(--u));margin-bottom:calc(-60 * var(--u));overflow:hidden}
+.htv{position:absolute;top:0;right:0;bottom:0;left:0;z-index:0;overflow:hidden;opacity:0;transition:opacity 1.4s;pointer-events:none;background:#000;-webkit-mask-image:linear-gradient(180deg,#000 52%,transparent 100%);mask-image:linear-gradient(180deg,#000 52%,transparent 100%)}.htv.on{opacity:1}.htv video{width:100%;height:100%;object-fit:cover;object-position:center 18%}.htv iframe{position:absolute;top:50%;left:50%;width:100%;height:56.25vw;min-height:100%;transform:translate(-50%,-50%);border:0}
 .hb{position:absolute;top:0;right:0;bottom:0;left:0;z-index:0;background-size:cover;background-position:center 18%;-webkit-mask-image:linear-gradient(180deg,#000 52%,transparent 100%);mask-image:linear-gradient(180deg,#000 52%,transparent 100%)}
 .hb::before{content:"";position:absolute;top:0;right:0;bottom:0;left:0;background:linear-gradient(90deg,rgba(11,11,12,.97) 0%,rgba(11,11,12,.74) 38%,rgba(11,11,12,.1) 80%)}
 body.hd::before{opacity:0}
@@ -562,10 +563,10 @@ function prefsDlg() {
   var p = prefs(), o = openOv('<div class="dh2">Préférences de lecture</div><div style="padding:18px 22px"><label><input type="checkbox" id="pm" ' + (p.music ? 'checked' : '') + '> Musique d’ambiance sur les fiches</label>' +
     '<label class="fld">Volume de la musique</label><input type="range" id="pv" min="0" max="100" value="' + Math.round(p.vol * 100) + '" style="width:100%;accent-color:#9333ea">' +
     '<label class="fld"><input type="checkbox" id="pa" ' + (p.autonext ? 'checked' : '') + '> Lire automatiquement l’épisode suivant</label>' +
-    '<label class="fld"><input type="checkbox" id="pn" ' + (p.nwvideo === true || (p.nwvideo !== false && !isTV()) ? 'checked' : '') + '> Aperçu vidéo dans la fenêtre « épisode suivant » (à décocher si l’image reste noire)</label>' + '<label class="fld"><input type="checkbox" id="pf" ' + (p.forceAudio ? 'checked' : '') + '> Toujours convertir le son en stéréo (à activer si vous n’entendez rien sur la télé)</label><label class="fld">Sous-titres préférés</label><select id="ps"><option value="off">Aucun</option><option value="fr">Français</option><option value="en">Anglais</option></select>' +
+    '<label class="fld"><input type="checkbox" id="pn" ' + (p.nwvideo === true || (p.nwvideo !== false && !isTV()) ? 'checked' : '') + '> Aperçu vidéo dans la fenêtre « épisode suivant » (à décocher si l’image reste noire)</label>' + '<label class="fld"><input type="checkbox" id="pf" ' + (p.forceAudio ? 'checked' : '') + '> Toujours convertir le son en stéréo (à activer si vous n’entendez rien sur la télé)</label><label class="fld">Bande-annonce en fond (accueil et bibliothèques)</label><select id="ph"><option value="low">Son faible</option><option value="mid">Son moyen</option><option value="off">Désactivée</option></select><label class="fld">Sous-titres préférés</label><select id="ps"><option value="off">Aucun</option><option value="fr">Français</option><option value="en">Anglais</option></select>' +
     '<label class="fld">Qualité par défaut</label><select id="pq"><option value="auto">Auto</option><option value="2160">4K</option><option value="1080">1080p</option><option value="720">720p</option><option value="480">480p</option></select><label class="fld">Durée de l’intro (cet appareil)</label><select id="pi"><option value="0">Vidéo seule</option><option value="20">20 secondes (boucle)</option><option value="30">30 secondes (boucle)</option><option value="45">45 secondes (boucle)</option><option value="60">60 secondes (boucle)</option></select><label class="fld">Cet appareil lit la 4K</label><select id="p4"><option value="auto">Automatique</option><option value="yes">Oui (télé 4K)</option><option value="no">Non (stick 1080p : conversion en 1080p)</option></select></div><div class="df"><span></span><button class="btn red" id="pk">Enregistrer</button></div>', 'sm');
-  $('#ps', o.dlg).value = p.subs; $('#pq', o.dlg).value = p.quality; $('#p4', o.dlg).value = p.res4k || 'auto'; try { $('#pi', o.dlg).value = localStorage.getItem('tbsa.introSec') || '0'; } catch (e) {}
-  $('#pk', o.dlg).onclick = function () { setPref('music', $('#pm').checked); setPref('vol', $('#pv').value / 100); setPref('autonext', $('#pa').checked); setPref('forceAudio', $('#pf').checked); setPref('nwvideo', $('#pn').checked); setPref('subs', $('#ps').value); setPref('quality', $('#pq').value); setPref('res4k', $('#p4').value); try { localStorage.setItem('tbsa.introSec', $('#pi').value); } catch (e) {} o.close(); toast('Préférences enregistrées'); };
+  $('#ph', o.dlg).value = p.htv || 'low'; $('#ps', o.dlg).value = p.subs; $('#pq', o.dlg).value = p.quality; $('#p4', o.dlg).value = p.res4k || 'auto'; try { $('#pi', o.dlg).value = localStorage.getItem('tbsa.introSec') || '0'; } catch (e) {}
+  $('#pk', o.dlg).onclick = function () { setPref('music', $('#pm').checked); setPref('vol', $('#pv').value / 100); setPref('autonext', $('#pa').checked); setPref('forceAudio', $('#pf').checked); setPref('nwvideo', $('#pn').checked); setPref('subs', $('#ps').value); setPref('htv', $('#ph').value); heroTrailerStop(); setPref('quality', $('#pq').value); setPref('res4k', $('#p4').value); try { localStorage.setItem('tbsa.introSec', $('#pi').value); } catch (e) {} o.close(); toast('Préférences enregistrées'); };
 }
 async function scanNow() { try { document.body.classList.add('scanning'); await post('/api/scan'); toast('Scan lancé…'); pollScan(); } catch (e) { document.body.classList.remove('scanning'); toast(e.message); } }
 async function pollScan(n) {
@@ -632,7 +633,7 @@ ROUTES.home = async function (v) {
     var full = null; try { full = await Promise.race([api('/api/item/' + hm.id), new Promise(function (r) { setTimeout(function () { r(null); }, isTV() ? 250 : 700); })]); } catch (e) {}
     var hero = el('div', 'hero'), bg = (full && full.backdrop) || hm.bd || hm.poster; hero.innerHTML = '<div class="hb"' + (bg ? ' style="background-image:url(\'' + esc(bg) + '\')"' : '') + '></div><div class="in"><h1>' + esc(hm.t) + '</h1><div class="meta">' + (full && full.rating ? '<span class="rate">★ ' + (+full.rating).toFixed(1) + '</span>' : '') + (hm.y ? '<span>' + hm.y + '</span>' : '') + (hm.cert ? '<span class="cert">' + esc(hm.cert) + '</span>' : '') + (hm.genres.length ? '<span>' + esc(hm.genres.slice(0, 3).join(' · ')) + '</span>' : '') + '</div>' +
       '<p class="ov-text">' + esc((full && full.overview) || '') + '</p><div class="btns"><button class="btn light" id="hp">' + ic('play', 22) + ' ' + (cont.length && hm.pct ? 'Reprendre' : 'Lecture') + '</button><button class="btn" id="hi">' + ic('info', 22) + ' Plus d’infos</button></div></div>';
-    v.append(hero); $('#hp', hero).onclick = function () { playMedia(hm); }; $('#hi', hero).onclick = function () { go(hm.href); };
+    v.append(hero); $('#hp', hero).onclick = function () { playMedia(hm); }; $('#hi', hero).onclick = function () { go(hm.href); }; heroTrailer(hero, hm);
   }
   var favNodes = favs.map(listItemCard).filter(Boolean); if (favNodes.length) v.append(rowx('Ma liste', favNodes));
   var films = media.filter(function (m) { return (m.kind === 'movie' || m.kind === 'saga') && m.type === 'movies'; }), series = media.filter(function (m) { return m.kind === 'show'; });
@@ -641,6 +642,7 @@ ROUTES.home = async function (v) {
     if (!list.length) return; var isShow = kind === 'show', cardsOf = function (l) { return l.map(function (m) { return mCard(m); }); };
     v.append(el('h2', 'sechead', head));
     v.append(rowx(isShow ? 'Séries ajoutées récemment' : 'Films ajoutés récemment', cardsOf(list.slice().sort(function (a, b) { return b.added - a.added; }).slice(0, isTV() ? 14 : 20))));
+    var sg = suggestPick(list, isTV() ? 14 : 20); if (sg.length >= 3) v.append(rowx(isShow ? 'À voir ce soir · séries' : 'À voir ce soir', cardsOf(sg)));
     var tp = list.filter(function (m) { return m.rating > 0 && m.poster; }).sort(function (a, b) { return b.rating - a.rating; }).slice(0, 10); if (tp.length >= 3) v.append(rowx(isShow ? 'Top 10 des séries' : 'Top 10 des films', top10(tp)));
     var lw = lastW.filter(function (e) { return (S.byK[e.k].type === 'shows') === isShow; })[0];   // « Parce que vous avez regardé » : même type que le titre regardé
     if (lw) {
@@ -728,10 +730,10 @@ function libHome(kind, title) {
       var full = null; try { full = await Promise.race([api('/api/item/' + hm.id), new Promise(function (r) { setTimeout(function () { r(null); }, isTV() ? 250 : 700); })]); } catch (e) {}
       var hero = el('div', 'hero lib'), bg = (full && full.backdrop) || hm.bd || hm.poster; hero.innerHTML = '<div class="hb"' + (bg ? ' style="background-image:url(\'' + esc(bg) + '\')"' : '') + '></div><div class="in"><h1>' + esc(hm.t) + '</h1><div class="meta">' + (full && full.rating ? '<span class="rate">★ ' + (+full.rating).toFixed(1) + '</span>' : '') + (hm.y ? '<span>' + hm.y + '</span>' : '') + (hm.genres && hm.genres.length ? '<span>' + esc(hm.genres.slice(0, 3).join(' · ')) + '</span>' : '') + '</div>' +
         '<p class="ov-text">' + esc((full && full.overview) || '') + '</p><div class="btns"><button class="btn light" id="hp">' + ic('play', 22) + ' ' + (hasCont && hm.pct ? 'Reprendre' : 'Lecture') + '</button><button class="btn" id="hi">' + ic('info', 22) + ' Plus d’infos</button></div></div>';
-      v.append(hero); $('#hp', hero).onclick = function () { playMedia(hm); }; $('#hi', hero).onclick = function () { go(hm.href); };
+      v.append(hero); $('#hp', hero).onclick = function () { playMedia(hm); }; $('#hi', hero).onclick = function () { go(hm.href); }; heroTrailer(hero, hm);
       var hCur = hm, hTok = 0, hT = 0;
       heroSet = function (m, cont, playFn) {   // le bandeau suit le curseur : image, titre et résumé changent quand on passe sur un autre titre
-        if (!m || hCur === m) return; hCur = m; var tk = ++hTok, bg0 = m.bd || m.poster;
+        if (!m || hCur === m) return; hCur = m; var tk = ++hTok, bg0 = m.bd || m.poster; heroTrailer(hero, m);
         if (bg0) $('.hb', hero).style.backgroundImage = 'url("' + bg0 + '")';
         $('h1', hero).textContent = m.t; $('.meta', hero).innerHTML = (m.y ? '<span>' + m.y + '</span>' : '') + (m.genres && m.genres.length ? '<span>' + esc(m.genres.slice(0, 3).join(' · ')) + '</span>' : ''); $('.ov-text', hero).textContent = '';
         $('#hp', hero).innerHTML = ic('play', 22) + ' ' + (cont ? 'Reprendre' : 'Lecture'); $('#hp', hero).onclick = function () { (playFn || function () { playMedia(m); })(); }; $('#hi', hero).onclick = function () { go(m.href); };
@@ -754,6 +756,7 @@ function libHome(kind, title) {
     cl.forEach(function (e) { var i = S.byK[e.k], key = kind === 'shows' ? i.libId + '|' + i.show : e.k; if (!sd[key]) { sd[key] = 1; var rcd = resumeCard(e), sh = kind === 'shows' ? S.showBy[i.libId + '|' + i.show] : null, mm = kind === 'shows' ? (sh ? mShow(sh) : null) : mMovie(i); if (mm) rcd.addEventListener('focusin', function () { if (heroSet) heroSet(mm, true, function () { playLocal(i); }); }); rc.push(rcd); } });
     if (rc.length) v.append(rowx('Reprendre', rc));
     var yr = new Date().getFullYear();
+    rail('À voir ce soir', suggestPick(base, N));
     rail('Ajoutés récemment', by(function (a, b) { return b.added - a.added; }));
     rail('Sortis récemment', by(function (a, b) { return (b.y || 0) - (a.y || 0) || b.added - a.added; }).filter(function (m) { return m.y; }));
     rail('Les mieux notés', by(function (a, b) { return b.rating - a.rating; }).filter(function (m) { return m.rating > 0; }));
@@ -996,6 +999,48 @@ function heroDetail(f, m, acts) {
     (f.tagline ? '<div class="tag">« ' + esc(f.tagline) + ' »</div>' : '') + '<p class="ov-text">' + esc(f.overview || 'Aucun résumé disponible.' + (S.me.admin && !S.cfg.tmdbSet ? ' Ajoutez une clé TMDB dans Réglages pour récupérer résumés, affiches et casting.' : '')) + '</p>' +
     '<div class="crew">' + tagsLine(f.directors, m.kind === 'show' ? 'Création' : 'Réalisation') + tagsLine(f.writers, 'Scénario') + tagsLine(f.countries, 'Pays') + '</div><div class="acts"></div></div>';
   acts(h); var ab = $('.acts', h); if (ab && m.ref) { ab.parentNode.insertBefore(starBar(m), ab); if (m.kind === 'movie' || m.kind === 'show') { var tb = actBtn('Bande-annonce', 'ghost', function () { playTrailer(m); }, 'play'); ab.insertBefore(tb, ab.children[1] || null); if (S.me.admin) { var tb2 = actBtn('Modifier la bande-annonce', 'ghost', function () { trailerDlg(m); }); ab.insertBefore(tb2, tb.nextSibling); } } } heroBgFix(h, bg, m.poster); return h;
+}
+
+// Bande-annonce en fond du bandeau (accueil + bibliothèques) : son faible ou moyen, désactivable dans Préférences
+var HT = { tok: 0, t: 0, iv: 0, node: null };
+function heroTrailerStop() {
+  clearTimeout(HT.t); clearInterval(HT.iv); HT.tok++;
+  if (HT.node) { try { var vv = HT.node.querySelector('video'); if (vv) { vv.pause(); vv.removeAttribute('src'); vv.load(); } } catch (e) {} HT.node.remove(); HT.node = null; }
+}
+function heroTrailer(hero, m) {
+  heroTrailerStop(); var mode = prefs().htv || 'low';
+  if (mode === 'off' || !hero || !m || (m.kind !== 'movie' && m.kind !== 'show')) return;
+  var tk = HT.tok, vol = mode === 'mid' ? 0.4 : 0.15;
+  HT.t = setTimeout(async function () {
+    if (tk !== HT.tok || !document.body.contains(hero) || (PL && PL.open) || S.ovs.length) return;
+    var r; try { r = await api('/api/trailer/' + m.id); } catch (e) { return; }
+    if (tk !== HT.tok || !r || r.none || (!(r.local && r.ready) && !r.direct && !r.yt)) return;
+    var box = el('div', 'htv'), hb = $('.hb', hero); if (!hb) return; hb.after(box); HT.node = box;
+    var show = function () { if (tk === HT.tok) box.classList.add('on'); };
+    var unm = function () { var vv = box.querySelector('video'); if (vv) { vv.muted = false; vv.volume = vol; vv.play().catch(function () {}); } };
+    if ((r.local && r.ready) || r.direct) {
+      var vd = el('video'); vd.autoplay = true; vd.playsInline = true; vd.setAttribute('playsinline', ''); vd.volume = vol; vd.disablePictureInPicture = true;
+      vd.onplaying = show; vd.onerror = function () { if (tk === HT.tok) heroTrailerStop(); }; vd.onended = function () { box.classList.remove('on'); setTimeout(function () { if (tk === HT.tok) heroTrailerStop(); }, 1500); };
+      vd.src = r.direct ? r.direct : '/trailer-file/' + m.id; box.append(vd);
+      var pr = vd.play(); if (pr && pr.catch) pr.catch(function () { vd.muted = true; vd.play().catch(function () {}); var f = function () { unm(); document.removeEventListener('keydown', f, true); document.removeEventListener('pointerdown', f, true); }; document.addEventListener('keydown', f, true); document.addEventListener('pointerdown', f, true); });
+    } else {
+      var fr = el('iframe'); fr.allow = 'autoplay; encrypted-media'; fr.setAttribute('tabindex', '-1'); fr.referrerPolicy = 'strict-origin-when-cross-origin';
+      fr.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(r.yt) + '?autoplay=1&mute=1&controls=0&disablekb=1&fs=0&rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&enablejsapi=1&loop=0';
+      fr.onload = function () { var send = function (f, a) { try { fr.contentWindow.postMessage(JSON.stringify({ event: 'command', func: f, args: a || [] }), '*'); } catch (e) {} }; setTimeout(function () { send('setVolume', [Math.round(vol * 100)]); send('unMute'); show(); }, 1200); };
+      box.append(fr); setTimeout(function () { if (tk === HT.tok) { box.classList.remove('on'); setTimeout(function () { if (tk === HT.tok) heroTrailerStop(); }, 1500); } }, 75000);
+    }
+    HT.iv = setInterval(function () { if (tk !== HT.tok) return; if (!document.body.contains(hero) || (PL && PL.open) || S.ovs.length || document.hidden) heroTrailerStop(); }, 1500);
+  }, isTV() ? 3500 : 2500);
+}
+// « À voir ce soir » : titres jamais vus, proches de mes genres les plus regardés, mélange renouvelé chaque jour
+function suggestPick(list, n) {
+  var gw = {}, mx = 1, day = Math.floor(Date.now() / 864e5);
+  try { Object.keys(S.st.progress).forEach(function (k) { var i = S.byK[k]; if (i && isW(k)) (i.genres || []).forEach(function (g) { gw[g] = (gw[g] || 0) + 1; if (gw[g] > mx) mx = gw[g]; }); }); } catch (e) {}
+  var hs = function (s) { var x = day; s = String(s); for (var j = 0; j < s.length; j++) x = (x * 31 + s.charCodeAt(j)) >>> 0; return (x % 1000) / 1000; };
+  return list.filter(function (m) { return m.kind !== 'saga' && m.poster && (m.type === 'shows' ? m.unseen === m.n : !m.w); }).map(function (m) {
+    var aff = 0; (m.genres || []).forEach(function (g) { aff += (gw[g] || 0) / mx; });
+    return { m: m, s: (m.rating || 5) / 2 + Math.min(aff, 2) + hs(m.id) * 2.2 };
+  }).sort(function (a, b) { return b.s - a.s; }).slice(0, n).map(function (x) { return x.m; });
 }
 async function playTrailer(m) {
   var r; try { r = await api('/api/trailer/' + m.id); } catch (e) { toast(e.message); return; }
