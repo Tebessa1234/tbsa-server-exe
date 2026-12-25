@@ -103,7 +103,7 @@ h2.pt{font-size:calc(30 * var(--u));font-weight:800;padding:0 4vw calc(14 * var(
 .emp{padding:calc(40 * var(--u)) 4vw;color:var(--mu);font-size:calc(17 * var(--u))}
 /* Fiche */
 .dh{position:relative;padding:calc(110 * var(--u)) 4vw calc(40 * var(--u));min-height:62vh;display:flex;gap:calc(34 * var(--u));align-items:flex-end}
-.dh>*{position:relative;z-index:1}.dh>.htv{position:absolute;z-index:0}
+.dh>*{position:relative;z-index:1}.dh>.htv{position:absolute;z-index:0}body.tvf{overflow:hidden}body.tvf .dh{position:fixed;top:0;left:0;right:0;bottom:0;z-index:90;min-height:0;padding:0;background:#000}body.tvf .dh>.dposter,body.tvf .dh>.dinfo{opacity:0;visibility:hidden}body.tvf .dh>.htv{-webkit-mask-image:none;mask-image:none}
 .dposter{width:calc(230 * var(--u));flex:none;aspect-ratio:2/3;border-radius:calc(8 * var(--u));overflow:hidden;box-shadow:0 calc(12 * var(--u)) calc(40 * var(--u)) rgba(0,0,0,.7);background:#222}
 .dposter img{width:100%;height:100%;object-fit:cover;display:block}
 .dinfo{max-width:calc(760 * var(--u))}
@@ -995,12 +995,14 @@ function heroDetail(f, m, acts) {
 }
 
 // Bande-annonce en fond du bandeau (accueil + bibliothèques) : son faible ou moyen, désactivable dans Préférences
-var HT = { tok: 0, t: 0, iv: 0, node: null, hero: null, cut: false, back: null };
+var HT = { tok: 0, t: 0, iv: 0, node: null, hero: null, cut: false, back: null, full: false, kd: null };
 function heroTrailerStop() {
   var back = HT.cut ? HT.back : null, bh = HT.hero; HT.cut = false; HT.back = null;
+  var wasFull = HT.full; if (HT.full) { HT.full = false; document.body.classList.remove('tvf'); document.removeEventListener('keydown', HT.kd, true); document.removeEventListener('pointerdown', HT.kd, true); }
   clearTimeout(HT.t); clearInterval(HT.iv); HT.tok++; if (HT.hero) { HT.hero.classList.remove('vid'); HT.hero = null; }
   if (HT.node) { try { var vv = HT.node.querySelector('video'); if (vv) { vv.pause(); vv.removeAttribute('src'); vv.load(); } } catch (e) {} HT.node.remove(); HT.node = null; }
   if (back && bh && document.body.contains(bh)) { try { back(); } catch (e) {} }
+  if (wasFull && bh && document.body.contains(bh) && isTV()) setTimeout(function () { try { var b = document.querySelector('.dh .acts .btn'); if (b) b.focus(); } catch (e) {} }, 300);
 }
 function heroTrailer(hero, m, opt) {
   heroTrailerStop(); var mode = prefs().htv || 'low';
@@ -1011,7 +1013,7 @@ function heroTrailer(hero, m, opt) {
     var r; try { r = await api('/api/trailer/' + m.id); } catch (e) { return; }
     if (tk !== HT.tok || !r || r.none || (!(r.local && r.ready) && !r.direct && !r.yt)) return;
     var box = el('div', 'htv'), hb = $('.hb', hero); if (!hb) return; hb.after(box); HT.node = box;
-    var show = function () { if (tk === HT.tok) { box.classList.add('on'); hero.classList.add('vid'); HT.hero = hero; if (opt && opt.cut && !HT.cut) { HT.cut = true; HT.back = opt.back || null; try { opt.cut(); } catch (e) {} } } };
+    var show = function () { if (tk === HT.tok) { box.classList.add('on'); hero.classList.add('vid'); HT.hero = hero; if (opt && opt.cut && !HT.cut) { HT.cut = true; HT.back = opt.back || null; try { opt.cut(); } catch (e) {} } if (opt && opt.full && !HT.full && window.scrollY < 80) { HT.full = true; document.body.classList.add('tvf'); HT.kd = function (e) { if (e.type === 'keydown' && /^(Audio|Volume|Media)/.test(e.key || '')) return; e.preventDefault(); e.stopPropagation(); heroTrailerStop(); }; document.addEventListener('keydown', HT.kd, true); document.addEventListener('pointerdown', HT.kd, true); } } };
     var unm = function () { var vv = box.querySelector('video'); if (vv) { vv.muted = false; vv.volume = vol; vv.play().catch(function () {}); } };
     if ((r.local && r.ready) || r.direct) {
       var vd = el('video'); vd.autoplay = true; vd.playsInline = true; vd.setAttribute('playsinline', ''); vd.volume = vol; vd.disablePictureInPicture = true;
@@ -1048,7 +1050,7 @@ function makeHeroSetter(hero, hm) {
       };
 }
 function detailTrailer(m) {
-  try { var dh = document.querySelector('.dh'); if (!dh || !m || (m.kind !== 'movie' && m.kind !== 'show')) return; heroTrailer(dh, m, { cut: function () { stopTheme(); }, back: function () { startTheme(m.id); } }); } catch (e) {}
+  try { var dh = document.querySelector('.dh'); if (!dh || !m || (m.kind !== 'movie' && m.kind !== 'show')) return; heroTrailer(dh, m, { full: true, cut: function () { stopTheme(); }, back: function () { startTheme(m.id); } }); } catch (e) {}
 }
 async function playTrailer(m) {
   var r; try { r = await api('/api/trailer/' + m.id); } catch (e) { toast(e.message); return; }
