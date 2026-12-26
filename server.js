@@ -3,7 +3,7 @@
 'use strict';
 const os = require('os'), crypto = require('crypto'), http = require('http'), https = require('https'), fs = require('fs'), path = require('path'), zlib = require('zlib');
 const { spawn, spawnSync, execFile } = require('child_process');
-const FORCED_PORT = !!process.env.PORT; let PORT = +process.env.PORT || 8585; const VERSION = '3.31.0', STARTED = Date.now();
+const FORCED_PORT = !!process.env.PORT; let PORT = +process.env.PORT || 8585; const VERSION = '3.32.0', STARTED = Date.now();
 const BASE = process.pkg ? path.dirname(process.execPath) : __dirname;
 function writable(d) { try { fs.mkdirSync(d, { recursive: true }); const t = path.join(d, '.w' + process.pid); fs.writeFileSync(t, '1'); fs.unlinkSync(t); return true; } catch { return false; } }
 function copyDir(a, b) { fs.mkdirSync(b, { recursive: true }); for (const e of fs.readdirSync(a, { withFileTypes: true })) { const x = path.join(a, e.name), y = path.join(b, e.name); if (e.isDirectory()) copyDir(x, y); else fs.copyFileSync(x, y); } }
@@ -1017,6 +1017,15 @@ SRV = http.createServer(async (req, res) => {
       save('config.json', cfg); return ok({ dir: dlRoot() });
     }
     if (p === '/api/mkdir' && POST) { if (!need()) return; const b = JSON.parse(await body(req)), par = normPath(b.path), nm = cleanN(b.name); if (!par || !nm) return J(req, res, { error: 'Nom de dossier invalide' }, 400); const d = path.join(par, nm); try { fs.mkdirSync(d, { recursive: true }); } catch (e) { return J(req, res, { error: 'Création impossible : ' + e.message }, 400); } return ok({ path: d }); }
+    if (p === '/api/yt-search') {
+      if (!need()) return; const qq = (q.get('q') || '').trim().slice(0, 120); if (!qq) return J(req, res, []);
+      try {
+        const r = await fetch('https://www.youtube.com/results?hl=fr&gl=FR&search_query=' + encodeURIComponent(qq), { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36', 'Accept-Language': 'fr-FR,fr;q=0.9', Cookie: 'CONSENT=YES+1; SOCS=CAI' }, signal: AbortSignal.timeout(12000) });
+        const html = await r.text(), mm = html.match(/ytInitialData\s*=\s*(\{.*?\});\s*<\/script>/s), out = [];
+        if (mm) { const walk = o => { if (!o || typeof o !== 'object' || out.length >= 12) return; if (o.videoRenderer && o.videoRenderer.videoId) { const v = o.videoRenderer; out.push({ key: v.videoId, name: ((v.title && v.title.runs || []).map(x => x.text).join('')) || v.videoId, type: (v.ownerText && v.ownerText.runs && v.ownerText.runs[0] && v.ownerText.runs[0].text) || 'YouTube', lang: (v.lengthText && v.lengthText.simpleText) || '' }); return; } for (const k in o) walk(o[k]); }; try { walk(JSON.parse(mm[1])); } catch (e) {} }
+        return J(req, res, out);
+      } catch (e) { return J(req, res, { error: 'Recherche YouTube impossible depuis le serveur' }, 502); }
+    }
     if (p.startsWith('/api/trailer-list/')) { if (!need()) return; const i = itemFor(me, +p.slice(18)); if (!i) return J(req, res, [], 404); return J(req, res, await trailerList(i, Math.max(0, +q.get('s') || 0))); }
     if (p === '/api/trailer-set' && POST) {
       if (!need()) return; const b = JSON.parse(await body(req)), i = itemFor(me, +b.id); if (!i) return J(req, res, { error: 'Introuvable' }, 404); const k = sk(i, i.type === 'shows' ? Math.max(0, +b.s || 0) : 0);
