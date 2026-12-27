@@ -1006,7 +1006,7 @@ function trSeason(m) {
 function heroTrailerStop() {
   var back = HT.cut ? HT.back : null, bh = HT.hero; HT.cut = false; HT.back = null;
   var wasFull = HT.full; if (HT.full) { HT.full = false; document.body.classList.remove('tvf'); document.removeEventListener('keydown', HT.kd, true); document.removeEventListener('pointerdown', HT.kd, true); }
-  if (HT.msg) { window.removeEventListener('message', HT.msg); HT.msg = null; }
+  clearInterval(HT.lv); if (HT.msg) { window.removeEventListener('message', HT.msg); HT.msg = null; }
   clearTimeout(HT.t); clearInterval(HT.iv); HT.tok++; if (HT.hero) { HT.hero.classList.remove('vid'); HT.hero = null; }
   if (HT.node) { try { var vv = HT.node.querySelector('video'); if (vv) { vv.pause(); vv.removeAttribute('src'); vv.load(); } } catch (e) {} HT.node.remove(); HT.node = null; }
   if (back && bh && document.body.contains(bh)) { try { back(); } catch (e) {} }
@@ -1031,8 +1031,8 @@ function heroTrailer(hero, m, opt) {
     } else {
       var fr = el('iframe'); fr.allow = 'autoplay; encrypted-media'; fr.setAttribute('tabindex', '-1'); fr.referrerPolicy = 'strict-origin-when-cross-origin';
       fr.src = 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(r.yt) + '?autoplay=1&mute=1&controls=0&disablekb=1&fs=0&rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&enablejsapi=1&loop=0';
-      var onMsg = function (ev) { if (ev.source !== fr.contentWindow) return; var d = ev.data; try { if (typeof d === 'string') d = JSON.parse(d); } catch (e) { return; } if (d && d.event === 'onStateChange' && d.info === 0 && tk === HT.tok) { window.removeEventListener('message', onMsg); box.classList.remove('on'); hero.classList.remove('vid'); heroTrailerStop(); } }; window.addEventListener('message', onMsg); HT.msg = onMsg;
-      fr.onload = function () { var send = function (f, a) { try { fr.contentWindow.postMessage(JSON.stringify({ event: 'command', func: f, args: a || [] }), '*'); } catch (e) {} }; try { fr.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*'); } catch (e) {} setTimeout(function () { send('setVolume', [Math.round(vol * 100)]); send('unMute'); show(); }, 1200); };
+      var got = false, onMsg = function (ev) { if (ev.source !== fr.contentWindow) return; var d = ev.data; try { if (typeof d === 'string') d = JSON.parse(d); } catch (e) { return; } if (d && (d.event === 'onStateChange' || d.event === 'infoDelivery' || d.event === 'initialDelivery')) got = true; var nf = d && d.info; var fin = d && ((d.event === 'onStateChange' && nf === 0) || (nf && typeof nf === 'object' && (nf.playerState === 0 || (nf.duration > 5 && nf.currentTime >= nf.duration - 0.6)))); if (fin && tk === HT.tok) { window.removeEventListener('message', onMsg); box.classList.remove('on'); hero.classList.remove('vid'); heroTrailerStop(); } }; window.addEventListener('message', onMsg); HT.msg = onMsg;
+      fr.onload = function () { var send = function (f, a) { try { fr.contentWindow.postMessage(JSON.stringify({ event: 'command', func: f, args: a || [] }), '*'); } catch (e) {} }; var lis = function () { try { fr.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*'); } catch (e) {} }; lis(); var ln = 0; clearInterval(HT.lv); HT.lv = setInterval(function () { if (got || tk !== HT.tok || ++ln > 40) { clearInterval(HT.lv); return; } lis(); }, 700); setTimeout(function () { send('setVolume', [Math.round(vol * 100)]); send('unMute'); show(); }, 1200); };
       box.append(fr); setTimeout(function () { if (tk === HT.tok) { box.classList.remove('on'); hero.classList.remove('vid'); heroTrailerStop(); } }, (opt && (opt.full || opt.long)) ? 420000 : 75000);
     }
     HT.iv = setInterval(function () { if (tk !== HT.tok) return; if (!document.body.contains(hero) || (PL && PL.open) || S.ovs.length || document.hidden) heroTrailerStop(); }, 1500);
