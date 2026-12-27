@@ -3,7 +3,7 @@
 'use strict';
 const os = require('os'), crypto = require('crypto'), http = require('http'), https = require('https'), fs = require('fs'), path = require('path'), zlib = require('zlib');
 const { spawn, spawnSync, execFile } = require('child_process');
-const FORCED_PORT = !!process.env.PORT; let PORT = +process.env.PORT || 8585; const VERSION = '3.33.0', STARTED = Date.now();
+const FORCED_PORT = !!process.env.PORT; let PORT = +process.env.PORT || 8585; const VERSION = '3.35.0', STARTED = Date.now();
 const BASE = process.pkg ? path.dirname(process.execPath) : __dirname;
 function writable(d) { try { fs.mkdirSync(d, { recursive: true }); const t = path.join(d, '.w' + process.pid); fs.writeFileSync(t, '1'); fs.unlinkSync(t); return true; } catch { return false; } }
 function copyDir(a, b) { fs.mkdirSync(b, { recursive: true }); for (const e of fs.readdirSync(a, { withFileTypes: true })) { const x = path.join(a, e.name), y = path.join(b, e.name); if (e.isDirectory()) copyDir(x, y); else fs.copyFileSync(x, y); } }
@@ -1291,6 +1291,17 @@ SRV = http.createServer(async (req, res) => {
     }
 
     /* --- modification des fiches (comme « Modifier » de Plex) --- */
+    if (p === '/api/saga-images') {
+      if (!need()) return; const nm = (q.get('q') || '').trim().slice(0, 100), kind = q.get('type') === 'backdrop' ? 'backdrops' : 'posters';
+      if (!nm || !cfg.tmdb) return J(req, res, []);
+      try {
+        const out = [], seen = new Set(), add = (j, o) => { for (const x of (j[kind] || []).sort((a, b) => (b.vote_average || 0) - (a.vote_average || 0)).slice(0, 30)) if (!seen.has(x.file_path)) { seen.add(x.file_path); out.push({ thumb: px(IMG + 'w342' + x.file_path), full: IMG + (kind === 'posters' ? 'w500' : 'w1280') + x.file_path, lang: x.iso_639_1 || '', from: o }); } };
+        const cs = await tmdb('/search/collection', { query: nm }, 'fr-FR');
+        for (const c of (cs.results || []).slice(0, 3)) { try { add(await tmdb('/collection/' + c.id + '/images', { include_image_language: 'fr,en,null' }, 'fr-FR'), c.name); } catch {} }
+        if (out.length < 8) { const ms = await tmdb('/search/movie', { query: nm }, 'fr-FR'); for (const f of (ms.results || []).slice(0, 3)) { try { add(await tmdb('/movie/' + f.id + '/images', { include_image_language: 'fr,en,null' }, 'fr-FR'), f.title); } catch {} } }
+        return J(req, res, out.slice(0, 60));
+      } catch { return J(req, res, []); }
+    }
     if (p === '/api/images') {
       if (!need()) return; const mk = q.get('mk') || '', m0 = meta[mk], tv = mk.startsWith('shows|'), kind = q.get('type') === 'backdrop' ? 'backdrops' : 'posters';
       if (!m0 || !m0.id || !cfg.tmdb) return J(req, res, []);
