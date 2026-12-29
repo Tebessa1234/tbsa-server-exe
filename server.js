@@ -3,7 +3,7 @@
 'use strict';
 const os = require('os'), crypto = require('crypto'), http = require('http'), https = require('https'), fs = require('fs'), path = require('path'), zlib = require('zlib');
 const { spawn, spawnSync, execFile } = require('child_process');
-const FORCED_PORT = !!process.env.PORT; let PORT = +process.env.PORT || 8585; const VERSION = '3.35.3', STARTED = Date.now();
+const FORCED_PORT = !!process.env.PORT; let PORT = +process.env.PORT || 8585; const VERSION = '3.37.0', STARTED = Date.now();
 const BASE = process.pkg ? path.dirname(process.execPath) : __dirname;
 function writable(d) { try { fs.mkdirSync(d, { recursive: true }); const t = path.join(d, '.w' + process.pid); fs.writeFileSync(t, '1'); fs.unlinkSync(t); return true; } catch { return false; } }
 function copyDir(a, b) { fs.mkdirSync(b, { recursive: true }); for (const e of fs.readdirSync(a, { withFileTypes: true })) { const x = path.join(a, e.name), y = path.join(b, e.name); if (e.isDirectory()) copyDir(x, y); else fs.copyFileSync(x, y); } }
@@ -1017,6 +1017,24 @@ SRV = http.createServer(async (req, res) => {
       save('config.json', cfg); return ok({ dir: dlRoot() });
     }
     if (p === '/api/mkdir' && POST) { if (!need()) return; const b = JSON.parse(await body(req)), par = normPath(b.path), nm = cleanN(b.name); if (!par || !nm) return J(req, res, { error: 'Nom de dossier invalide' }, 400); const d = path.join(par, nm); try { fs.mkdirSync(d, { recursive: true }); } catch (e) { return J(req, res, { error: 'Création impossible : ' + e.message }, 400); } return ok({ path: d }); }
+    if (p === '/api/veille-ext') {
+      if (!need()) return; if (!cfg.tmdb) return J(req, res, []);
+      const nz = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(), gname = nz(q.get('genre') || ''), isNew = q.get('new') === '1';
+      try {
+        const gl = (await tmdb('/genre/movie/list', {})).genres || [], gid = (gl.find(g => nz(g.name) === gname) || {}).id, gmap = {}; gl.forEach(g => { gmap[g.id] = g.name; });
+        const have = new Set(index.filter(i => i.type === 'movies' || i.type === 'movie').map(i => nz(i.title) + '|' + (i.year || ''))), haveT = new Set(index.map(i => nz(i.title || i.show)));
+        const d0 = new Date(), iso = dd => dd.toISOString().slice(0, 10), pr = { sort_by: 'popularity.desc', 'vote_count.gte': isNew ? '5' : '300', include_adult: 'false' };
+        if (gid) pr.with_genres = String(gid); if (isNew) { pr['primary_release_date.gte'] = iso(new Date(d0 - 200 * 864e5)); pr['primary_release_date.lte'] = iso(new Date(+d0 + 150 * 864e5)); }
+        const out = [], seen = new Set();
+        for (const pg of [1, 2, 3]) { const r = await tmdb('/discover/movie', { ...pr, page: String(pg) }); for (const m of (r.results || [])) { if (!m.backdrop_path || seen.has(m.id) || haveT.has(nz(m.title))) continue; seen.add(m.id); out.push({ tmdb: m.id, t: m.title, y: (m.release_date || '').slice(0, 4), bd: px(IMG + 'w1280' + m.backdrop_path), poster: m.poster_path ? px(IMG + 'w342' + m.poster_path) : '', genres: (m.genre_ids || []).map(x => gmap[x]).filter(Boolean).slice(0, 3), ov: (m.overview || '').slice(0, 400) }); } if (out.length >= 24) break; }
+        return J(req, res, out);
+      } catch { return J(req, res, []); }
+    }
+    if (p.startsWith('/api/trailer-ext/')) {
+      if (!need()) return; const tid = p.split('/').pop(); if (!/^\d{1,9}$/.test(tid) || !cfg.tmdb) return J(req, res, { none: true });
+      try { for (const lg of ['fr-FR', 'en-US']) { const r = await tmdb('/movie/' + tid + '/videos', {}, lg), t = (r.results || []).filter(v => v.site === 'YouTube' && /trailer|teaser/i.test(v.type || '')).sort((a, b) => (/trailer/i.test(b.type) ? 1 : 0) - (/trailer/i.test(a.type) ? 1 : 0))[0]; if (t) return J(req, res, { yt: t.key, name: t.name || '' }); } } catch {}
+      return J(req, res, { none: true });
+    }
     if (p === '/api/yt-search') {
       if (!need()) return; const qq = (q.get('q') || '').trim().slice(0, 120); if (!qq) return J(req, res, []);
       try {
