@@ -1055,7 +1055,7 @@ function idleStop(clear) {
 function idleKey(e) {
   if (e.type === 'keydown' && /^(Audio|Volume|Media)/.test(e.key || '')) return;
   var m = IDLE.cur, open = e.type === 'keydown' && (e.key === 'Enter' || e.key === ' ') && m; e.preventDefault(); e.stopPropagation(); idleStop(false);
-  if (open) { if (m.ext) extInfo(m); else go(m.kind === 'show' ? '#/show/' + encodeURIComponent(m.ref.key) : '#/movie/' + m.id); }
+  if (open) { if (m.own) go('#/movie/' + m.own); else if (m.ext) extInfo(m); else go(m.kind === 'show' ? '#/show/' + encodeURIComponent(m.ref.key) : '#/movie/' + m.id); }
 }
 function extInfo(m) {
   var o = openOv('<div class="dh2"><span>' + esc(m.t) + (m.y ? ' (' + esc(m.y) + ')' : '') + '</span><button class="ibtn" data-a="x">' + ic('x') + '</button></div><div class="db"><div class="dmain" style="flex:1"><p class="msg">' + esc((m.genres || []).join(' · ')) + ' — pas dans ta bibliothèque.</p><p>' + esc(m.ov || 'Pas de synopsis.') + '</p></div></div><div class="df"><span></span><span></span><button class="btn red" data-a="s">Chercher en IPTV</button></div>');
@@ -1067,11 +1067,11 @@ function idleNext() {
   var fresh = pool.filter(function (m) { return !IDLE.seen[m.kind + m.id]; }); if (!fresh.length) { IDLE.seen = {}; fresh = pool; } if (!fresh.length) { idleStop(false); return; }
   var unw = fresh.filter(function (m) { return !m.w; }); if (unw.length >= 3) fresh = unw;
   var xm = +prefs().idlx || 0, m = null;
-  if (xm && !IDLE.extP) IDLE.extP = api('/api/veille-ext?genre=' + encodeURIComponent(IDLE.genre || '') + (xm === 2 ? '&new=1' : '')).then(function (l) { IDLE.ext = (l || []).map(function (x) { return { kind: 'movie', id: -x.tmdb, ext: x.tmdb, t: x.t, y: x.y, bd: x.bd, poster: x.poster, genres: x.genres, ov: x.ov, w: false }; }); }).catch(function () { IDLE.ext = []; });
+  if (xm && !IDLE.extP) IDLE.extP = api('/api/veille-ext?genre=' + encodeURIComponent(IDLE.genre || '') + (xm === 2 ? '&new=1' : '')).then(function (l) { IDLE.ext = (l || []).map(function (x) { return { kind: 'movie', id: -x.tmdb, ext: x.tmdb, own: x.own || 0, t: x.t, y: x.y, bd: x.bd, poster: x.poster, genres: x.genres, ov: x.ov, w: false }; }); }).catch(function () { IDLE.ext = []; });
   if (xm && IDLE.ext && Math.random() < (xm === 2 ? 0.7 : 0.34)) { var ef = IDLE.ext.filter(function (x) { return !IDLE.seen['e' + x.ext]; }); if (ef.length) { m = ef[Math.floor(Math.random() * ef.length)]; IDLE.seen['e' + m.ext] = 1; } }
   if (!m) { m = fresh[Math.floor(Math.random() * fresh.length)]; IDLE.seen[m.kind + m.id] = 1; } IDLE.cur = m; IDLE.at = Date.now();
   if (IDLE.node) IDLE.node.remove();
-  var bg = m.bd || m.poster, n = el('div', 'idl', '<div class="hb"' + (bg ? ' style="background-image:url(\'' + esc(bg) + '\')"' : '') + '></div>' + (m.ext ? '<div class="idx">PAS EN LOCAL · ' + esc(m.y || '') + '</div>' : '<div class="idx in">DANS TA BIBLIOTHÈQUE</div>') + '<div class="idc"><h1>' + esc(m.t) + '</h1><div class="msg">' + esc((m.y ? m.y + ' · ' : '') + (m.genres || []).slice(0, 3).join(' · ')) + ' — OK pour ouvrir la fiche · une autre touche pour arrêter</div></div>');
+  var bg = m.bd || m.poster, n = el('div', 'idl', '<div class="hb"' + (bg ? ' style="background-image:url(\'' + esc(bg) + '\')"' : '') + '></div>' + (m.ext && !m.own ? '<div class="idx">PAS EN LOCAL · ' + esc(m.y || '') + '</div>' : '<div class="idx in">DANS TA BIBLIOTHÈQUE</div>') + '<div class="idc"><h1>' + esc(m.t) + '</h1><div class="msg">' + esc((m.y ? m.y + ' · ' : '') + (m.genres || []).slice(0, 3).join(' · ')) + ' — OK pour ouvrir la fiche · une autre touche pour arrêter</div></div>');
   document.body.append(n); IDLE.node = n; heroTrailer(n, m, { delay: 1200, long: true, cut: function () { stopTheme(); } });
 }
 function idleTick() {
@@ -1463,9 +1463,20 @@ ROUTES.saga = async function (v, p) {
     var mb = musicBtn(); mb.dataset.id = items[0].id; a.append(mb);
     if (S.me.admin) a.append(actBtn('Modifier', 'ghost', function () { sagaDlg(m, items, id); }));
   }));
+  var mz = el('div'); v.append(mz);
   v.append(el('div', 'sec', '<h2>Les films de la saga</h2>')); var g = el('div', 'grid'); items.forEach(function (i) { g.append(mCard(mMovie(i))); }); v.append(g);
+  sagaMissing(id, items, mz);
   startTheme(items[0].id);
 };
+
+async function sagaMissing(id, items, box) {
+  if (!/^c\d+$/.test(id)) return; var parts; try { parts = await api('/api/saga-parts?id=' + id); } catch (e) { return; } if (!parts || !parts.length) return;
+  var nz = function (t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); };
+  var have = function (p) { return items.some(function (i) { var a = nz(i.name || i.title), b = nz(p.title), dy = Math.abs((+i.year || 0) - (+p.year || 0)); return a === b || (a && b && dy <= 1 && (a.indexOf(b) >= 0 || b.indexOf(a) >= 0)); }); };
+  var miss = parts.filter(function (p) { return !have(p); }); if (!miss.length || !document.body.contains(box)) return;
+  var ms = el('div', 'lcb', '<b>Il te manque ' + miss.length + ' film' + (miss.length > 1 ? 's' : '') + ' de cette saga</b> · ' + miss.map(function (p) { return esc(p.title) + ' (' + esc(p.year) + ')'; }).join(' · ')); box.append(ms);
+  box.append(el('div', 'sec', '<h2>Manquants</h2>')); var g = el('div', 'grid'); miss.forEach(function (p) { var c = card({ t: p.title, sub: p.year + ' · manquant', poster: p.poster, fn: function () { discoverDlg(p); } }); g.append(c); }); box.append(g);
+}
 
 /* ===== Modifier une saga : nom, affiche, arrière-plan (enregistré automatiquement) ===== */
 function sagaDlg(m, items, id) {
@@ -1749,7 +1760,7 @@ function directCheck(vv, t) {   // lecture directe : si le fichier ne sait pas �
 function toggleFull() { var r = PL.root; try { if (document.fullscreenElement) document.exitFullscreen(); else if (r.requestFullscreen) r.requestFullscreen(); } catch (e) {} }
 function showCtl() {
   if (!PL.open) return; PL.root.classList.remove('hide'); clearTimeout(PL.ctlT);
-  PL.ctlT = setTimeout(function () { if (PL.open && !PL.v.paused && !PL.menu && !PL.drawer) { PL.root.classList.add('hide'); if (PL.cf) { PL.cf = false; var ae = document.activeElement; if (ae && ae.blur && PL.root.contains(ae)) ae.blur(); } } }, 4000);
+  PL.ctlT = setTimeout(function hideCtl() { if (!PL.open) return; if (!PL.v.paused && !PL.menu && !PL.drawer) { PL.root.classList.add('hide'); if (PL.cf) { PL.cf = false; var ae = document.activeElement; if (ae && ae.blur && PL.root.contains(ae)) ae.blur(); } } else PL.ctlT = setTimeout(hideCtl, 1500); }, 4000);   // menu/liste ouverts ou chargement : on réessaie, sinon l'interface restait affichée
 }
 function stepQ(d) {
   var n = PL.i + d, len = PL.q.length;
@@ -1902,7 +1913,7 @@ function playerBack() {
   if (PL.menu) { closeMenu(); return; } if (PL.drawer) { closeDrawer(); return; } if (PL.cf) { PL.cf = false; PL.root.classList.add('hide'); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); return; } closePlayer();
 }
 /* --- menus --- */
-function closeMenu() { if (PL.menu) { PL.menu.remove(); PL.menu = null; } }
+function closeMenu() { if (PL.menu) { PL.menu.remove(); PL.menu = null; showCtl(); } }
 function openMenu(kind) {
   closeMenu(); closeDrawer(); var m = el('div', 'pmenu'), d = PL.d, inf = PL.info && PL.info.info;
   var item = function (label, on, fn) { var a = el('a', on ? 'on' : '', esc(label)); a.tabIndex = 0; a.onclick = function (e) { e.stopPropagation(); closeMenu(); fn(); showCtl(); }; a.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); a.click(); } }; m.append(a); return a; };
@@ -1976,7 +1987,7 @@ function openChapters() {
   ch.forEach(function (c, i) { var a = el('a', i === ci ? 'cur' : '', '<span class="n">' + (i + 1) + '</span>' + (PL.d && PL.d.kind === 'local' ? '<img class="cth" loading="lazy" src="/api/chthumb/' + PL.d.id + '?t=' + Math.round(c.t) + '" alt="" onerror="this.style.visibility=\'hidden\'">' : '') + '<span>' + esc(c.title || ('Chapitre ' + (i + 1))) + '</span><span style="margin-left:auto;color:var(--mu)">' + fmtT(c.t) + '</span>'); a.tabIndex = 0; a.onclick = function (e) { e.stopPropagation(); closeDrawer(); seekTo(c.t); showCtl(); }; a.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); a.click(); } }; dr.append(a); });
   PL.root.append(dr); PL.drawer = dr; var cur = $('a.cur', dr); if (cur) { cur.focus(); cur.scrollIntoView({ block: 'center' }); } showCtl();
 }
-function closeDrawer() { if (PL.drawer) { PL.drawer.remove(); PL.drawer = null; } }
+function closeDrawer() { if (PL.drawer) { PL.drawer.remove(); PL.drawer = null; showCtl(); } }
 function openDrawer() {
   if (!PL.live) return; closeMenu(); closeDrawer(); var dr = el('div', 'chdrawer', '<h4>Chaînes · ' + PL.q.length + '</h4>'), lo = Math.max(0, PL.i - 40), hi = Math.min(PL.q.length, PL.i + 160);
   for (var n = lo; n < hi; n++) (function (n) { var c = PL.q[n], a = el('a', n === PL.i ? 'cur' : '', '<span class="n">' + (c.num || n + 1) + '</span>' + (c.poster ? '<img src="' + esc(c.poster) + '" alt="" onerror="this.remove()">' : '') + '<span>' + esc(c.title) + '</span>'); a.tabIndex = 0; a.onclick = function (e) { e.stopPropagation(); closeDrawer(); if (n !== PL.i) { PL.prevI = PL.i; sendProgress('stopped'); PL.i = n; startItem(); } }; longOK(a, function () { a.click(); }, async function () { var on = await favToggleId(c.id, c.title); if (on !== null) { var sp = $('.fv', a); if (sp) sp.remove(); if (on) a.insertAdjacentHTML('beforeend', '<span class="fv" style="margin-left:auto;color:#f5c518">★</span>'); } }); if (S.st.favCh.indexOf(c.id) >= 0) a.insertAdjacentHTML('beforeend', '<span class="fv" style="margin-left:auto;color:#f5c518">★</span>'); dr.append(a); })(n);

@@ -3,7 +3,7 @@
 'use strict';
 const os = require('os'), crypto = require('crypto'), http = require('http'), https = require('https'), fs = require('fs'), path = require('path'), zlib = require('zlib');
 const { spawn, spawnSync, execFile } = require('child_process');
-const FORCED_PORT = !!process.env.PORT; let PORT = +process.env.PORT || 8585; const VERSION = '3.37.0', STARTED = Date.now();
+const FORCED_PORT = !!process.env.PORT; let PORT = +process.env.PORT || 8585; const VERSION = '3.38.0', STARTED = Date.now();
 const BASE = process.pkg ? path.dirname(process.execPath) : __dirname;
 function writable(d) { try { fs.mkdirSync(d, { recursive: true }); const t = path.join(d, '.w' + process.pid); fs.writeFileSync(t, '1'); fs.unlinkSync(t); return true; } catch { return false; } }
 function copyDir(a, b) { fs.mkdirSync(b, { recursive: true }); for (const e of fs.readdirSync(a, { withFileTypes: true })) { const x = path.join(a, e.name), y = path.join(b, e.name); if (e.isDirectory()) copyDir(x, y); else fs.copyFileSync(x, y); } }
@@ -1022,11 +1022,11 @@ SRV = http.createServer(async (req, res) => {
       const nz = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(), gname = nz(q.get('genre') || ''), isNew = q.get('new') === '1';
       try {
         const gl = (await tmdb('/genre/movie/list', {})).genres || [], gid = (gl.find(g => nz(g.name) === gname) || {}).id, gmap = {}; gl.forEach(g => { gmap[g.id] = g.name; });
-        const have = new Set(index.filter(i => i.type === 'movies' || i.type === 'movie').map(i => nz(i.title) + '|' + (i.year || ''))), haveT = new Set(index.map(i => nz(i.title || i.show)));
+        const haveT = new Map(); for (const i of index) if (i.type === 'movies' && allowedLib(me, cfg.libraries[i.libId]) && !haveT.has(nz(i.title))) haveT.set(nz(i.title), i.id);
         const d0 = new Date(), iso = dd => dd.toISOString().slice(0, 10), pr = { sort_by: 'popularity.desc', 'vote_count.gte': isNew ? '5' : '300', include_adult: 'false' };
         if (gid) pr.with_genres = String(gid); if (isNew) { pr['primary_release_date.gte'] = iso(new Date(d0 - 200 * 864e5)); pr['primary_release_date.lte'] = iso(new Date(+d0 + 150 * 864e5)); }
         const out = [], seen = new Set();
-        for (const pg of [1, 2, 3]) { const r = await tmdb('/discover/movie', { ...pr, page: String(pg) }); for (const m of (r.results || [])) { if (!m.backdrop_path || seen.has(m.id) || haveT.has(nz(m.title))) continue; seen.add(m.id); out.push({ tmdb: m.id, t: m.title, y: (m.release_date || '').slice(0, 4), bd: px(IMG + 'w1280' + m.backdrop_path), poster: m.poster_path ? px(IMG + 'w342' + m.poster_path) : '', genres: (m.genre_ids || []).map(x => gmap[x]).filter(Boolean).slice(0, 3), ov: (m.overview || '').slice(0, 400) }); } if (out.length >= 24) break; }
+        for (const pg of [1, 2, 3]) { const r = await tmdb('/discover/movie', { ...pr, page: String(pg) }); for (const m of (r.results || [])) { if (!m.backdrop_path || seen.has(m.id)) continue; seen.add(m.id); out.push({ tmdb: m.id, own: haveT.get(nz(m.title)) || 0, t: m.title, y: (m.release_date || '').slice(0, 4), bd: px(IMG + 'w1280' + m.backdrop_path), poster: m.poster_path ? px(IMG + 'w342' + m.poster_path) : '', genres: (m.genre_ids || []).map(x => gmap[x]).filter(Boolean).slice(0, 3), ov: (m.overview || '').slice(0, 400) }); } if (out.length >= 24) break; }
         return J(req, res, out);
       } catch { return J(req, res, []); }
     }
@@ -1309,6 +1309,12 @@ SRV = http.createServer(async (req, res) => {
     }
 
     /* --- modification des fiches (comme « Modifier » de Plex) --- */
+    if (p === '/api/saga-parts') {
+      if (!need()) return; const cid = String(q.get('id') || '').replace(/^c/, ''); if (!/^\d{1,9}$/.test(cid) || !cfg.tmdb) return J(req, res, []);
+      try { const c = await tmdb('/collection/' + cid, {}), today = new Date().toISOString().slice(0, 10);
+        return J(req, res, (c.parts || []).filter(x => x.release_date && x.release_date <= today).sort((a, b) => a.release_date.localeCompare(b.release_date)).map(x => ({ title: x.title, year: x.release_date.slice(0, 4), poster: px(x.poster_path ? IMG + 'w342' + x.poster_path : ''), overview: (x.overview || '').slice(0, 500), rating: x.vote_average ? x.vote_average.toFixed(1) : '' })));
+      } catch { return J(req, res, []); }
+    }
     if (p === '/api/saga-images') {
       if (!need()) return; const nm = (q.get('q') || '').trim().slice(0, 100), kind = q.get('type') === 'backdrop' ? 'backdrops' : 'posters';
       if (!nm || !cfg.tmdb) return J(req, res, []);
